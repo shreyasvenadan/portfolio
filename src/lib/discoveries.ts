@@ -18,6 +18,7 @@ export const DISCOVERIES = [
   { id: 'sand', name: 'Sand scribbles', hint: 'Drag across the beach.' },
   { id: 'wish', name: 'Make a wish', hint: 'Catch a shooting star.' },
   { id: 'turtles', name: 'Hatchlings', hint: 'Stay on the beach after dark.' },
+  { id: 'camera', name: 'Say cheese', hint: 'Something on the beach is recording.' },
 ] as const
 
 export type DiscoveryId = (typeof DISCOVERIES)[number]['id']

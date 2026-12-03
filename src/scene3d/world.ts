@@ -22,8 +22,9 @@ import * as THREE from 'three'
 import { discover, foundDiscoveries, type DiscoveryId } from '../lib/discoveries'
 import { isNight, toggleNight } from '../lib/night'
 import { ballOver } from '../lib/kick'
+import { snapOver } from '../lib/snap'
 import { currentQuip, say } from '../lib/quip'
-import { cannonHit, chime, planeCrash, rainfall, sinkingShip, snip, splash, squawk, thud, thunder, whistle } from '../lib/sound'
+import { cannonHit, chime, planeCrash, rainfall, shutter, sinkingShip, snip, splash, squawk, thud, thunder, whistle } from '../lib/sound'
 import { depthPx } from '../lib/world'
 import { Character, KICK_CONTACT } from './character'
 import { Fx } from './fx'
@@ -506,6 +507,7 @@ ${shader.fragmentShader}`.replace(
     const targets: [THREE.Object3D, string][] = [
       [shreyas.root, 'shreyas'],
       [ball, 'ball'],
+      [tripod, 'camera'],
       ...nuts.filter((n) => n.visible && !n.userData.falling).map((n): [THREE.Object3D, string] => [n, 'nut']),
       ...gulls.filter((g, i) => g.visible && gullState[i].goneUntil === 0).map((g): [THREE.Object3D, string] => [g, 'gull']),
       [crab, 'crab'],
@@ -563,6 +565,7 @@ ${shader.fragmentShader}`.replace(
     ['sand', 'try drawing in the sand'],
     ['wish', 'catch a shooting star!'],
     ['turtles', 'something’s hatching on the beach…'],
+    ['camera', 'smile, you’re on camera'],
   ]
   let nextNudge = 25
   function chatter() {
@@ -599,6 +602,9 @@ ${shader.fragmentShader}`.replace(
         break
       case 'ball':
         kickBall()
+        break
+      case 'camera':
+        takePhoto()
         break
       case 'nut':
         dropCoconut(hit.obj as THREE.Mesh)
@@ -733,6 +739,105 @@ ${shader.fragmentShader}`.replace(
       return false
     })
   }
+
+  // Clicked, the camera on the tripod turns on its head to face us (the
+  // tripod's legs stay put), Shreyas jumps into shot, its light blinks three
+  // times, and it takes the photo: the flash fills the screen, and the
+  // YouTube page opens with the photo on it (lib/snap.ts).
+  function takePhoto() {
+    if (tripod.userData.snapping) return
+    tripod.userData.snapping = true
+    discover('camera')
+    if (still) return snapOver(snapshot())
+    say('say cheese!', 1.8)
+    const light = tripod.userData.light as THREE.Mesh
+    const body = tripod.userData.body as THREE.Object3D
+    // Its lens (+x on the camera body) round and up to point at us, worked
+    // out in the tripod's own space.
+    const to = tripod.worldToLocal(camera.position.clone()).sub(body.position)
+    const pan = Math.atan2(-to.z, to.x)
+    const tilt = Math.min(0.5, Math.atan2(to.y, Math.hypot(to.x, to.z)))
+    const TURN = 30
+    const SHOOT = 100
+    const BACK_WAIT = 25
+    const BACK = 70
+    fx.add(new THREE.Object3D(), (_, age) => {
+      const k = Math.min(1, age / TURN)
+      const ease = k * k * (3 - 2 * k)
+      body.rotation.y = pan * ease
+      body.rotation.z = tilt * ease
+      if (age === TURN) shreyas.react('cheer', 1.8)
+      // Three, two, one: the light blinks faster towards the shot.
+      if (age > TURN && age < SHOOT) light.visible = (age - TURN) % 22 < 11
+      if (age === SHOOT) {
+        // The photo is what's on screen now, before the flash goes off.
+        const photo = snapshot()
+        shutter()
+        light.visible = true
+        const flash = glow('#ffffff', 7)
+        flash.material.opacity = 1
+        flash.position.set(0.7, 0, 0)
+        body.add(flash)
+        fx.add(new THREE.Object3D(), (__, a) => {
+          flash.scale.setScalar(7 + a * 1.5)
+          flash.material.opacity = Math.max(0, 1 - a / 18)
+          if (a < 18) return true
+          body.remove(flash)
+          return false
+        })
+        snapOver(photo)
+      }
+      if (age <= SHOOT) return true
+      // Gone off to the YouTube page, it holds the pose. Come back to the
+      // island (the browser restoring the page as it was), it looks at them
+      // a moment longer, then turns slowly back to the sea.
+      if (!back) return true
+      back.at ??= age
+      const r = Math.min(1, Math.max(0, (age - back.at - BACK_WAIT) / BACK))
+      const settle = 1 - r * r * (3 - 2 * r)
+      body.rotation.y = pan * settle
+      body.rotation.z = tilt * settle
+      if (r < 1) return true
+      delete tripod.userData.snapping
+      return false
+    })
+    let back: { at?: number } | null = null
+    window.addEventListener('pageshow', (e) => e.persisted && (back = {}), { once: true })
+  }
+
+  // What's on screen, both canvases together, as a JPEG data URL (or null if
+  // the browser won't give it up), for the photo the camera takes.
+  function snapshot() {
+    // Drawn again sharper than the screen, at twice its pixels (up to 2560
+    // wide), so the photo is crisp seen big; then back as it was.
+    const sharp = Math.max(ratio, Math.min(2, 2560 / window.innerWidth))
+    const draw = () => {
+      camera.layers.set(0)
+      renderer.render(scene, camera)
+      camera.layers.set(FRONT)
+      overlay.render(scene, camera)
+      camera.layers.set(0)
+    }
+    renderer.setPixelRatio(sharp)
+    overlay.setPixelRatio(sharp)
+    draw()
+    const c = document.createElement('canvas')
+    c.width = canvas.width
+    c.height = canvas.height
+    const g = c.getContext('2d')
+    g?.drawImage(canvas, 0, 0)
+    g?.drawImage(front, 0, 0)
+    renderer.setPixelRatio(ratio)
+    overlay.setPixelRatio(ratio)
+    draw()
+    if (!g) return null
+    try {
+      return c.toDataURL('image/jpeg', 0.92)
+    } catch {
+      return null
+    }
+  }
+
 
   // A gull squawks, sheds feathers, then swoops on the nearest coconut and
   // flies off with it. It's back on its usual route a while later.
@@ -1360,7 +1465,7 @@ ${shader.fragmentShader}`.replace(
       p.crown.rotation.z = Math.sin(at * 1.15 + i) * 0.05
       p.crown.rotation.x = Math.sin(at * 0.9 + i * 2) * 0.03
     })
-    ;(tripod.userData.light as THREE.Mesh).visible = at % 1.4 < 0.7
+    if (!tripod.userData.snapping) (tripod.userData.light as THREE.Mesh).visible = at % 1.4 < 0.7
 
     // Clouds drift across; raining ones rain.
     for (const c of clouds) {

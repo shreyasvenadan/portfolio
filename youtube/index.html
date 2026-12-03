@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0c0b0d" />
+  <meta name="description" content="shreyas venadan on youtube: films and shorts, my best attempt at documenting my life." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..700;1,400..700&display=swap"
+    rel="stylesheet" />
+  <title>youtube — shreyas venadan</title>
+  <!-- Arriving from the camera on the island (src/lib/snap.ts), the page
+       opens on the white of its flash. -->
+  <script>
+    try {
+      var at = Number(sessionStorage.getItem('snap-at'))
+      sessionStorage.removeItem('snap-at')
+      if (at && Date.now() - at < 8000) document.documentElement.dataset.flash = ''
+    } catch (e) {}
+  </script>
+</head>
+
+<body>
+  <div id="root"></div>
+  <script type="module" src="/src/youtube.tsx"></script>
+</body>
+
+</html>

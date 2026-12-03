@@ -176,7 +176,7 @@ export default function Program({ id }: { id: ProgramData['id'] }) {
 
         <div className="dive-sections">
           {program.sections.map((section) => (
-            <section key={section.heading} className="dive-section">
+            <section key={section.heading} className={`dive-section${section.newColumn ? ' dive-new-column' : ''}`}>
               <h2 className="dive-heading font-display">{section.heading}</h2>
               {section.body && <p>{section.body}</p>}
               {section.points && (

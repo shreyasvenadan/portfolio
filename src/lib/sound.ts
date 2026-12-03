@@ -441,3 +441,38 @@ export function whistle(seconds: number) {
   osc.start(t)
   osc.stop(t + seconds)
 }
+
+// A camera's shutter: two quick bright clicks, the curtain opening and
+// closing, over a short mechanical whirr.
+export function shutter() {
+  const a = audio()
+  const t = a.currentTime
+  const click = (at: number, gain: number) => {
+    const out = a.createGain()
+    out.gain.setValueAtTime(gain, at)
+    out.gain.exponentialRampToValueAtTime(0.001, at + 0.05)
+    out.connect(a.destination)
+    const noise = a.createBufferSource()
+    noise.buffer = a.createBuffer(1, a.sampleRate * 0.05, a.sampleRate)
+    const data = noise.buffer.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 2
+    const band = a.createBiquadFilter()
+    band.type = 'bandpass'
+    band.frequency.value = 3200
+    band.Q.value = 0.8
+    noise.connect(band).connect(out)
+    noise.start(at)
+  }
+  click(t, 0.7)
+  click(t + 0.075, 0.5)
+  const whirr = a.createOscillator()
+  whirr.type = 'square'
+  whirr.frequency.setValueAtTime(220, t)
+  whirr.frequency.linearRampToValueAtTime(160, t + 0.12)
+  const soft = a.createGain()
+  soft.gain.setValueAtTime(0.025, t)
+  soft.gain.exponentialRampToValueAtTime(0.001, t + 0.14)
+  whirr.connect(soft).connect(a.destination)
+  whirr.start(t)
+  whirr.stop(t + 0.15)
+}

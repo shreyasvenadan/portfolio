@@ -342,6 +342,8 @@ export function tripodCamera() {
   group.add(head)
   const body = inked(new THREE.BoxGeometry(0.75, 0.48, 0.42), toon('#2c2c33'), 2.5)
   body.position.y = 2.2
+  // Pans (y) and tilts (z) on the head, the legs staying put.
+  body.rotation.order = 'YZX'
   group.add(body)
   const handle = inked(new THREE.BoxGeometry(0.28, 0.14, 0.2), toon('#2c2c33'), 2)
   handle.position.set(-0.12, 0.3, 0)
@@ -358,6 +360,7 @@ export function tripodCamera() {
   light.position.set(0.25, 0.18, 0.22)
   body.add(light)
   group.userData.light = light
+  group.userData.body = body
   return group
 }
 

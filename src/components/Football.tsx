@@ -1,7 +1,8 @@
 // The football page, opened by Shreyas kicking the ball off the island at
 // the screen (src/lib/kick.ts). Like the SeaLens page: a 3D scene fills the
-// window (scene3d/pitch.ts, him doing keepy-uppies at golden hour, click to
-// shoot), with the story beside it, or below it on phones: the highlights
+// window (scene3d/pitch.ts: him doing keepy-uppies in front of the goal at
+// his home ground, the keeper, the crowd in the stand and the clubrooms
+// behind; click to shoot), with the story beside it, or below it on phones: the highlights
 // video and a wall of polaroids that open into a viewer.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { categories, full, photos, thumb, video, type Category, type Photo } from '../data/football'
@@ -156,14 +157,21 @@ export default function Football() {
 
   const night = useNight()
 
+  // Built once, by day or by night as the page opens; switching after that,
+  // the ground fades from one to the other in place, so he keeps juggling.
+  const startNight = useRef(night)
   useEffect(() => {
     if (!hasWebGL()) return
     const still = prefersReducedMotion()
-    pitch.current = createPitch(scene.current!, { still, night, onStats: setStats, onReady: () => setLive(!still) })
+    pitch.current = createPitch(scene.current!, { still, night: startNight.current, onStats: setStats, onReady: () => setLive(!still) })
     return () => {
       pitch.current?.dispose()
       pitch.current = null
     }
+  }, [])
+  useEffect(() => {
+    startNight.current = night
+    pitch.current?.setNight(night)
   }, [night])
 
   return (

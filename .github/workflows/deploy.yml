@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # Also run by youtube.yml, after it's committed new videos (its push, made
+  # with the workflow's own token, doesn't set off the push trigger above).
+  workflow_call:
 
 permissions:
   contents: read
@@ -19,6 +22,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The branch as it is now, so a deploy run by youtube.yml includes
+          # the commit it just made.
+          ref: ${{ github.ref }}
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*

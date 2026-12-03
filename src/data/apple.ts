@@ -12,6 +12,8 @@ export type Section = {
   // Polaroids under the section, from public/academy-media, that open into
   // the photo viewer.
   photos?: ViewerPhoto[]
+  // On a wide screen, start the right-hand column with this section.
+  newColumn?: boolean
 }
 
 export type Program = {
@@ -64,18 +66,34 @@ export const programs: Program[] = [
         ],
       },
       {
-        heading: 'Units completed',
-        points: [
-          '2022: Mathematics for Computing 1 and 2, Programming Bootcamp 1 and 2, Programming Studio 1 and 2.',
-          '2023: Software Engineering Fundamentals, Software Engineering: Process and Tools, Algorithms and Analysis, Practical Data Science, Professional Computing Practice.',
-          '2024: Advanced Programming Techniques, Object Oriented Software Design, Full Stack Development, Cloud Computing, Secure Electronic Commerce, Artificial Intelligence, Operating Systems Principles, Computing Theory.',
-          '2025: Software Engineering Principles and Practice 1 and 2, Approved Industry Experience 1 and 2.',
-          '2026: Machine Learning, Software Engineering Project.',
-        ],
-      },
-      {
         heading: 'Taking it further',
         body: 'Alongside the degree I was selected for the inaugural Apple Developer Academy @ BINUS in Bali, where SeaLens started, and then took SeaLens through the Apple Developer Institute for Entrepreneurship in Jakarta.',
+      },
+      {
+        heading: 'Units completed',
+        newColumn: true,
+        points: [
+          'Mathematics for Computing 1 & 2',
+          'Programming Bootcamp 1 & 2',
+          'Programming Studio 1 & 2',
+          'Software Engineering Fundamentals',
+          'Software Engineering: Process and Tools',
+          'Algorithms and Analysis',
+          'Practical Data Science',
+          'Professional Computing Practice',
+          'Advanced Programming Techniques',
+          'Object Oriented Software Design',
+          'Full Stack Development',
+          'Cloud Computing',
+          'Secure Electronic Commerce',
+          'Artificial Intelligence',
+          'Operating Systems Principles',
+          'Computing Theory',
+          'Software Engineering Principles and Practice 1 & 2',
+          'Approved Industry Experience 1 & 2',
+          'Machine Learning',
+          'Software Engineering Project',
+        ],
       },
     ],
   },
