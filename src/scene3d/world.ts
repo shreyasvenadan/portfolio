@@ -31,11 +31,10 @@ import { Fx } from './fx'
 import * as M from './models'
 import { createOcean, FRONT, type View } from './ocean'
 import { SandMarks } from './sand'
+import { createSea, waveAt } from './sea'
+import { DAY, glow, NIGHT, skyDome } from './sky'
 import { inked, outlineUniforms, seeded, toon } from './toon'
 import { setWater, WATER_DEPTHS } from './water'
-
-const DAY = { top: '#f0a865', low: '#fbe2b4', sea: '#35a2b1', seaDeep: '#1a6492', seaLight: '#62c6cc', seaFoam: '#eef9f5', under: '#a9e4e2', hemi: '#fff2dc', ground: '#c9a46a', sun: '#fff1d6', light: 1.4, fill: 0.9, ambient: 1.35 }
-const NIGHT = { top: '#1d2656', low: '#4f5c9c', sea: '#1d4e74', seaDeep: '#152a5c', seaLight: '#3f86b8', seaFoam: '#d4e2ff', under: '#3b5f8c', hemi: '#8090d0', ground: '#2a3050', sun: '#b4c4ff', light: 0.55, fill: 0.3, ambient: 0.75 }
 
 // The view is framed for a 1600×900 screen and cropped to fit, like the drawn
 // scene: narrower screens lose the sides, wider ones the top of the sky.
@@ -80,37 +79,7 @@ export function createWorld(canvas: HTMLCanvasElement, front: HTMLCanvasElement,
 
   // --- sky, sun, moon, stars ----------------------------------------------------
   // The sky, and from under the water, the water all round (water.ts).
-  const skyUniforms = { top: { value: new THREE.Color(DAY.top) }, low: { value: new THREE.Color(DAY.low) } }
-  const sky = new THREE.Mesh(
-    new THREE.SphereGeometry(1000, 32, 16),
-    new THREE.ShaderMaterial({
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...skyUniforms },
-      defines: { NO_HAZE: '', GLOW: '' },
-      fog: true,
-      side: THREE.BackSide,
-      depthWrite: false,
-      vertexShader: /* glsl */ `
-        varying vec3 vDir;
-        #include <fog_pars_vertex>
-        void main() {
-          vDir = normalize(position);
-          vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mvPosition;
-          #include <fog_vertex>
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 top;
-        uniform vec3 low;
-        varying vec3 vDir;
-        #include <fog_pars_fragment>
-        void main() {
-          float h = clamp(vDir.y * 3.2, 0.0, 1.0);
-          gl_FragColor = vec4(mix(low, top, pow(h, 0.8)), 1.0);
-          #include <colorspace_fragment>
-          #include <fog_fragment>
-        }`,
-    }),
-  )
+  const { sky, uniforms: skyUniforms } = skyDome(DAY.top, DAY.low)
   scene.add(sky)
 
   const sun = new THREE.Group()
@@ -207,75 +176,8 @@ export function createWorld(canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   scene.add(fill, fill.target)
 
   // --- sea ------------------------------------------------------------------------
-  const seaGeo = new THREE.PlaneGeometry(760, 440, 150, 88)
-  seaGeo.rotateX(-Math.PI / 2)
-  seaGeo.translate(0, 0, -150)
-  const seaBase = Float32Array.from(seaGeo.attributes.position.array)
-  const seaMat = new THREE.MeshLambertMaterial({ color: DAY.sea, flatShading: true })
-  // The swell barely tilts each facet, which flat lighting washes out. So the
-  // sea is painted in drifting patches, banded like the toon shading: dark
-  // troughs, the sea's own blue, lighter water, and foam where a patch peaks on
-  // a facet turned to the sun. By night they're moonlit: indigo troughs, and
-  // silvery glints.
-  const seaShimmer = {
-    shimmer: { value: 0 },
-    sunDir: { value: new THREE.Vector3() },
-    seaTime: { value: 0 },
-    seaDeep: { value: new THREE.Color(DAY.seaDeep) },
-    seaLight: { value: new THREE.Color(DAY.seaLight) },
-    seaFoam: { value: new THREE.Color(DAY.seaFoam) },
-  }
-  const seaWater = seaMat.onBeforeCompile
-  seaMat.onBeforeCompile = (shader, renderer) => {
-    seaWater.call(seaMat, shader, renderer)
-    Object.assign(shader.uniforms, seaShimmer)
-    shader.fragmentShader = /* glsl */ `
-uniform float shimmer;
-uniform vec3 sunDir;
-uniform float seaTime;
-uniform vec3 seaDeep;
-uniform vec3 seaLight;
-uniform vec3 seaFoam;
-float seaHash( vec2 p ) { return fract( sin( dot( p, vec2( 127.1, 311.7 ) ) ) * 43758.5453 ); }
-float seaNoise( vec2 p ) {
-  vec2 i = floor( p );
-  vec2 f = fract( p );
-  f = f * f * ( 3.0 - 2.0 * f );
-  return mix( mix( seaHash( i ), seaHash( i + vec2( 1.0, 0.0 ) ), f.x ), mix( seaHash( i + vec2( 0.0, 1.0 ) ), seaHash( i + vec2( 1.0, 1.0 ) ), f.x ), f.y );
-}
-${shader.fragmentShader}`.replace(
-      '#include <opaque_fragment>',
-      /* glsl */ `
-  #ifdef USE_FOG
-  if ( shimmer > 0.0 ) {
-    // The facet's tilt away from level, in the view's space.
-    vec3 up = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
-    vec3 tilt = normal - up * dot( normal, up );
-    // Two layers of patches drifting different ways, so nothing lines up.
-    vec2 p = vFogWorld.xz;
-    float v = seaNoise( p * 0.11 + vec2( 0.05, 0.03 ) * seaTime ) * 0.6
-      + seaNoise( mat2( 0.8, -0.6, 0.6, 0.8 ) * p * 0.29 - vec2( 0.07, -0.05 ) * seaTime ) * 0.4
-      + dot( tilt, sunDir ) * 3.0;
-    // How lit the sea is here, to light the band colours the same.
-    vec3 lit = outgoingLight / max( diffuseColor.rgb, vec3( 0.001 ) );
-    vec3 band = v < 0.4 ? seaDeep : v < 0.6 ? diffuseColor.rgb : v < 0.76 ? seaLight : seaFoam;
-    outgoingLight = mix( outgoingLight, band * lit, shimmer );
-  }
-  #endif
-  #include <opaque_fragment>`,
-    )
-  }
-  scene.add(new THREE.Mesh(seaGeo, seaMat))
-  // Its underside, bright with the sky beyond, seen from below.
-  const underMat = new THREE.MeshBasicMaterial({ color: DAY.under, side: THREE.BackSide })
-  scene.add(new THREE.Mesh(seaGeo, underMat))
-  const waveAt = (x: number, z: number, t: number) =>
-    0.13 * Math.sin(x * 0.33 + t * 1.3) +
-    0.1 * Math.sin(z * 0.45 + t * 1.05) +
-    0.05 * Math.sin((x + z) * 0.9 + t * 2.1) +
-    // Crossing swells at odd angles, so the sea doesn't fall into rows.
-    0.07 * Math.sin(x * 0.29 - z * 0.38 + t * 1.6) +
-    0.05 * Math.sin(-x * 0.52 - z * 0.21 + t * 1.9)
+  const { seaGeo, seaBase, seaMat, seaShimmer, underMat, meshes: seaMeshes } = createSea(DAY)
+  scene.add(...seaMeshes)
 
   // --- the island and everything on it ---------------------------------------------
   const marks = new SandMarks()
@@ -1689,23 +1591,4 @@ ${shader.fragmentShader}`.replace(
       overlay.dispose()
     },
   }
-}
-
-// A soft round glow behind the sun or moon, always facing the camera.
-function glow(color: string, size: number) {
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = 128
-  const c = canvas.getContext('2d')!
-  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64)
-  g.addColorStop(0, color)
-  g.addColorStop(0.35, `${color}88`)
-  g.addColorStop(1, `${color}00`)
-  c.fillStyle = g
-  c.fillRect(0, 0, 128, 128)
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, fog: false, depthWrite: false, transparent: true, opacity: 0.6 }))
-  sprite.scale.setScalar(size)
-  sprite.position.z = -1
-  return sprite
 }

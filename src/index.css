@@ -738,23 +738,19 @@ dialog.note::backdrop {
 }
 
 /* --- The SeaLens page (SeaLens.tsx) -------------------------------------
-   The dive scene fills the window behind everything. On wide screens the
-   text sits in a frosted column over the right 60% of it, so the diver has
-   the left to himself; on phones he's at the top and the text scrolls up
-   over him. Fixed colours: it's always underwater here. */
-.dive-scene,
-.dive-boxes {
+   The bay scene fills the window behind everything. On wide screens the
+   text sits in a frosted column over the right 60% of it, so the boat has
+   the left to itself; on phones it's at the top and the text scrolls up
+   over it. */
+.dive-scene {
   position: fixed;
   inset: 0;
   width: 100%;
   height: 100%;
 }
-/* Before the scene draws, or without WebGL: the water's colours. */
+/* Before the scene draws, or without WebGL: sky over the sea. */
 .dive-scene {
-  background: linear-gradient(to bottom, #2b93a6, #1f7497 55%, #16507c);
-}
-.dive-boxes {
-  pointer-events: none;
+  background: linear-gradient(to bottom, #f0a865, #fbe2b4 45%, #35a2b1 46%, #1a6492);
 }
 .dive-back {
   position: fixed;
@@ -1459,8 +1455,8 @@ body:has(.yt-page) {
   overflow-x: clip;
 }
 
-/* The banner through a viewfinder, at its own shape (the whole of it shows,
-   name and all), cinemascope bars closing in as it opens. */
+/* The banner at its own shape (the whole of it shows, name and all),
+   coming into focus as it opens. */
 .yt-hero {
   position: relative;
   width: 100%;
@@ -1468,6 +1464,13 @@ body:has(.yt-page) {
   max-height: 92svh;
   overflow: hidden;
   background: #111;
+}
+/* Moved by Banner as the page scrolls; the image inside keeps its own
+   focus animation. */
+.yt-banner-move {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
 }
 .yt-banner {
   position: absolute;
@@ -1487,131 +1490,10 @@ body:has(.yt-page) {
     transform: none;
   }
 }
-.yt-bars::before,
-.yt-bars::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 9%;
-  background: #000;
-  animation: yt-bar 1.4s 0.3s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-.yt-bars::before {
-  top: 0;
-  transform-origin: top;
-}
-.yt-bars::after {
-  bottom: 0;
-  transform-origin: bottom;
-}
-@keyframes yt-bar {
-  from {
-    transform: scaleY(0);
-  }
-}
-.yt-finder {
-  position: absolute;
-  inset: 12% 4%;
-  color: #fff;
-  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-  font-size: clamp(0.6rem, 1.1vw, 0.95rem);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  text-shadow: 0 1px 3px rgb(0 0 0 / 0.8);
-  pointer-events: none;
-}
-.yt-corner {
-  position: absolute;
-  width: clamp(1.2rem, 3vw, 2.6rem);
-  height: clamp(1.2rem, 3vw, 2.6rem);
-  border: 0 solid rgb(255 255 255 / 0.85);
-}
-.yt-tl {
-  top: 0;
-  left: 0;
-  border-width: 2px 0 0 2px;
-}
-.yt-tr {
-  top: 0;
-  right: 0;
-  border-width: 2px 2px 0 0;
-}
-.yt-bl {
-  bottom: 0;
-  left: 0;
-  border-width: 0 0 2px 2px;
-}
-.yt-br {
-  bottom: 0;
-  right: 0;
-  border-width: 0 2px 2px 0;
-}
-.yt-rec,
-.yt-settings,
-.yt-time,
-.yt-lens {
-  position: absolute;
-  padding: 0.6em 0.9em;
-}
-.yt-rec {
-  top: 0;
-  left: 2em;
-  display: flex;
-  align-items: center;
-  gap: 0.5em;
-}
-.yt-rec i {
-  width: 0.75em;
-  height: 0.75em;
-  border-radius: 50%;
-  background: var(--yt-red);
-  box-shadow: 0 0 8px var(--yt-red);
-  animation: yt-blink 1.2s steps(1) infinite;
-}
-@keyframes yt-blink {
-  50% {
-    opacity: 0;
-  }
-}
-.yt-settings {
-  top: 0;
-  right: 2em;
-}
-.yt-time {
-  bottom: 0;
-  left: 2em;
-  font-variant-numeric: tabular-nums;
-}
-.yt-lens {
-  bottom: 0;
-  right: 2em;
-}
-.yt-cross {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 1.4rem;
-  height: 1.4rem;
-  transform: translate(-50%, -50%);
-  opacity: 0.5;
-  background:
-    linear-gradient(#fff, #fff) center / 100% 1px no-repeat,
-    linear-gradient(#fff, #fff) center / 1px 100% no-repeat;
-}
 @media (max-width: 640px) {
-  /* Room above the banner for the way back, and the timecode moved out
-     from under the channel's picture. */
+  /* Room above the banner for the way back. */
   .yt-page {
     padding-top: 3.75rem;
-  }
-  .yt-lens,
-  .yt-settings {
-    display: none;
-  }
-  .yt-time {
-    left: auto;
-    right: 2em;
   }
 }
 
@@ -1642,7 +1524,8 @@ body:has(.yt-page) {
   font-size: 1.2rem;
 }
 .yt-name {
-  margin: 0.1rem 0 0.2rem;
+  /* The name's font draws below its line, so room under it for the handle. */
+  margin: 0.1rem 0 0.75rem;
   font-family: var(--font-name);
   font-size: clamp(2.4rem, 6vw, 4.6rem);
   line-height: 1;
@@ -1774,9 +1657,9 @@ body:has(.yt-page) {
 /* Now showing: a cinema marquee, its bulbs chasing round, over the screen. */
 .yt-marquee {
   position: relative;
-  margin: 0 auto 1.5rem;
-  width: fit-content;
-  max-width: 100%;
+  /* As wide as the screen under it. */
+  margin: 0 0 1.5rem;
+  width: 100%;
   padding: 0.9rem 2.2rem;
   border: 4px solid #120d0a;
   border-radius: 0.6rem;
@@ -2131,13 +2014,212 @@ body:has(.yt-page) {
 
 @media (prefers-reduced-motion: reduce) {
   .yt-banner,
-  .yt-bars::before,
-  .yt-bars::after,
   .yt-snap,
   .yt-snap img,
-  .yt-rec i,
   .yt-bulbs,
   .yt-projector {
     animation: none;
   }
+}
+
+/* --- The MyKaleidoscope page (Kaleidoscope.tsx) ---------------------------
+   The SeaLens page's layout (.dive-*) over a laptop on a desk
+   (scene3d/call.ts). Until it draws, or without WebGL, the room's wall and
+   desk. */
+.call-scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(to bottom, #e4d3b6, #e4d3b6 62%, #b07c4c 63%, #9a6a3f);
+}
+.call-logo {
+  width: 4.5rem;
+  height: 4.5rem;
+  margin-bottom: 1.25rem;
+  border-radius: 1rem;
+  background: #fffdf6;
+  padding: 0.5rem;
+}
+/* The wall's pale, so the way back is in ink. */
+.call-back {
+  color: #2a241e;
+  text-shadow: 0 1px 6px rgb(255 250 240 / 0.8);
+}
+
+/* --- Joining the call, on the way to the MyKaleidoscope page (src/lib/join.ts):
+   a pre-join window like a video call app's, dark, in the call's colours, and
+   a cursor that presses Join. The real cursor hides while it plays. */
+.join {
+  cursor: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  font-family: var(--font-sans);
+}
+.join-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgb(6 6 8 / 0.6);
+  backdrop-filter: blur(6px);
+}
+.join-window {
+  position: relative;
+  width: min(30rem, 100%);
+  overflow: hidden;
+  border-radius: 14px;
+  background: #1c1c1f;
+  color: #e8e8ea;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.08);
+}
+.join-body {
+  padding: 1.25rem 1.4rem 1.4rem;
+}
+.join-kicker {
+  color: #9a9aa2;
+  font-size: 0.9rem;
+}
+.join-title {
+  margin: 0.15rem 0 1rem;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.join-preview {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 0.6rem;
+  aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  background: #111113;
+  color: #9a9aa2;
+  font-size: 0.85rem;
+}
+.join-cam {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.join-cam.join-live {
+  opacity: 1;
+}
+.join-name {
+  position: absolute;
+  left: 0.6rem;
+  bottom: 0.6rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 6px;
+  background: rgb(10 10 12 / 0.72);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.join-you {
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 50%;
+  background: #3a3a40;
+  color: #f2f2f4;
+  font-weight: 700;
+}
+.join-in {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  color: #c9c9ce;
+  font-size: 0.9rem;
+}
+.join-faces {
+  display: flex;
+}
+.join-faces span {
+  display: grid;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin-left: -0.45rem;
+  border: 2px solid #1c1c1f;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 700;
+}
+.join-faces span:first-child {
+  margin-left: 0;
+}
+.join-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+}
+.join-gap {
+  flex: 1;
+}
+.join-controls > span:not(.join-gap) {
+  border-radius: 8px;
+  font-weight: 600;
+}
+.join-toggle {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  background: #2c2c31;
+}
+.join-toggle svg {
+  width: 1.3rem;
+  height: 1.3rem;
+  fill: none;
+  stroke: #e8e8ea;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.join-cancel {
+  padding: 0.6rem 1rem;
+  background: #2c2c31;
+  color: #e8e8ea;
+}
+.join-go {
+  padding: 0.6rem 1.4rem;
+  background: #0e72ed;
+  color: #fff;
+}
+.join-pressed {
+  background: #0a5cc2;
+}
+.join-pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  opacity: 0;
+  transform-origin: 6px 7px;
+  pointer-events: none;
+}
+.join-pointer img {
+  position: absolute;
+  inset: 0;
+  width: 32px;
+  height: 32px;
+}
+.join-bait,
+.join-baited img:first-child {
+  visibility: hidden;
+}
+.join-baited .join-bait {
+  visibility: visible;
 }

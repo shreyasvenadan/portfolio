@@ -1,187 +1,195 @@
-// The SeaLens page's scene: Shreyas diving over a reef, filming the fish
-// that swim past. Whatever swims into his camera's view gets what SeaLens
-// would draw round it: a box, what it is, how sure, and a track number.
-// The boxes are drawn on a 2D canvas over the 3D one.
+// The SeaLens page's scene: Living Seas Foundation's dive boat out on the
+// bay at Padangbai, Bali, in the same golden-hour sea as the island's page.
+// Mount Agung and the green headlands round the bay are behind it, clouds
+// drift over, and the boat rides the swell with its divers sitting along
+// the far side, facing us. Every so often one rolls back off it into the
+// sea with a splash; their bubbles break the
+// surface as they swim off below, and later they come back up the ladder.
+// The camera drifts a little with the cursor, as on the island's page, so
+// the boat moves against the hills and mountain behind it.
+// Clicking the sun turns it to night (and the moon, back to day), easing
+// from one to the other as on the island's page.
 //
-// On wide screens he hovers on the left with the page's text on the right;
-// on narrow ones he's at the top and the text scrolls up over the scene.
+// On wide screens the boat is on the left with the page's text on the right;
+// on narrow ones it's at the top and the text scrolls up over the scene.
 import * as THREE from 'three'
-import * as C from './creatures'
-import { DiverMe } from './diverMe'
+import { isNight, subscribeNight, toggleNight } from '../lib/night'
+import { boat, crew } from './boat'
 import { Fx } from './fx'
-import * as R from './reef'
-import { outlineUniforms, seeded, toon } from './toon'
+import * as M from './models'
+import { createSea } from './sea'
+import { DAY, glow, NIGHT, skyDome } from './sky'
+import { inked, jitter, outlineUniforms, seeded, toon } from './toon'
 import { setWater } from './water'
 
-const SEABED = -13.2
-const CAMERA = new THREE.Vector3(0, -8.4, 14)
-const LOOK = new THREE.Vector3(0, -9.3, 0)
-// The water's colour stops, from the surface down (water.ts): a sunny,
-// shallow reef.
-const WATER = [0, -14, -30, -60, -90, -120]
-// What the camera can see: how far, and how far off the line of the lens.
-const RANGE = 12
-const CONE = 0.6
-const BOX = '#f2c230'
+// How big the boat (built in metres) is in the scene.
+const BOAT_SCALE = 1.4
+// The water's colour stops, from the surface down (water.ts), for the bits
+// of hull and divers under it.
+const WATER = [0, -12, -26, -50, -80, -110]
 
-// Who swims past. len: length in world units. school: how many swim
-// together. speed: units a second. label: what SeaLens calls it. subject:
-// loops round in front of his camera, so there's always something in shot.
-type Kind = { make: () => C.Model; len: number; label: string; count?: number; school?: number; speed: number; deep?: boolean; subject?: boolean }
-const KINDS: Kind[] = [
-  { make: C.clownfish, len: 0.5, label: 'clownfish', school: 2, speed: 0.55, subject: true },
-  { make: C.butterflyfish, len: 0.55, label: 'butterflyfish', speed: 0.45, subject: true },
-  { make: C.angelfish, len: 0.6, label: 'angelfish', speed: 0.4, subject: true },
-  { make: C.clownfish, len: 0.55, label: 'clownfish', speed: 0.7 },
-  { make: () => C.tang(), len: 0.75, label: 'blue tang', count: 2, speed: 0.9 },
-  { make: C.butterflyfish, len: 0.6, label: 'butterflyfish', count: 2, speed: 0.6 },
-  { make: C.angelfish, len: 0.65, label: 'angelfish', speed: 0.5 },
-  { make: C.puffer, len: 0.6, label: 'pufferfish', speed: 0.35 },
-  { make: () => C.fish('#ffd23f', '#1f1f1f'), len: 0.45, label: 'sergeant major', school: 6, speed: 0.9 },
-  { make: () => C.fish('#ff8c42', '#fff5e2'), len: 0.42, label: 'anthias', school: 5, speed: 1 },
-  { make: () => C.fish('#e9f3f5'), len: 0.26, label: 'silverside', school: 9, speed: 1.3 },
-  { make: C.turtle, len: 2.4, label: 'green turtle', speed: 0.45, deep: true },
-]
+// Framing, for wide screens and for phones: where the camera is, where it
+// looks, its field of view, and where the boat lies and which way it points
+// (its near side, the one the divers roll off, turned towards us), and how
+// far left the sun and moon sit, in view so they can be clicked.
+const WIDE = { camera: new THREE.Vector3(0, 4.2, 26), look: new THREE.Vector3(0, 3.6, 0), fov: 32, boat: new THREE.Vector3(-8.4, 0, -5), yaw: 0.78, sun: -118, moon: -136 }
+const NARROW = { camera: new THREE.Vector3(0, 4.6, 30), look: new THREE.Vector3(0, 0.6, 0), fov: 44, boat: new THREE.Vector3(0.4, 0, 0), yaw: 0.8, sun: -34, moon: -28 }
 
-// The reef: [x, z, size, piece].
-const REEF: [number, number, number, () => THREE.Object3D][] = [
-  [-9, -6, 3, () => R.brainCoral('#c77d5a')],
-  [-15, -13, 2.6, () => R.tableCoral('#7fb3a8')],
-  [-12.5, -3, 2.2, () => R.seaFan('#d9566b')],
-  [-3.5, -4, 1.7, () => R.anemone('#ff9d7a', '#b4566b')],
-  [-1, -11, 2.4, () => R.seaweed()],
-  [0.8, -6, 1.1, () => R.starfish('#e2553d')],
-  [3, -8.5, 3.6, () => R.rock(0, '#6d7f86')],
-  [5.5, -2.5, 1.7, () => R.seaweed('#2f7a4a')],
-  [7.5, -5, 2.2, () => R.tubeCoral('#e2a33d', '#7a3b1c')],
-  [10.5, -9, 3, () => R.branchCoral('#d26a8a')],
-  [13.5, -4, 2.6, () => R.seaFan('#8a5fc7')],
-  [12, -13, 4.5, () => R.rock(2, '#5c6b78')],
-  [-15.5, -10, 4.5, () => R.rock(1, '#6d7f86')],
-  [-7, -1.5, 1.4, () => R.brainCoral('#9fb86a')],
-  [16.5, -8, 2.4, () => R.seaweed('#3e8f55')],
-  [-18, -5, 2.6, () => R.branchCoral('#e07a5f')],
-]
+// The headlands' greens, by day and by night.
+const GREENS = { day: ['#6f9a52', '#557f47'], night: ['#2f4a48', '#26403f'] }
 
-type Fish = {
-  model: C.Model
-  kind: Kind
-  // Place in its school, and its own small wander.
-  off: THREE.Vector3
-  phase: number
-  id: number
-  sure: number
-  seen: number
-}
-type School = { fish: Fish[]; kind: Kind; x: number; y: number; z: number; dir: number; speed: number; phase: number; yaw: number }
-
-export type Dive = { dispose(): void }
+// `click` and `over` take a point on the page: clicking the sun (or the
+// moon) turns day to night and back, as on the island's page.
+export type Dive = { click(x: number, y: number): boolean; over(x: number, y: number): boolean; dispose(): void }
 
 // `onReady` is called once the scene has drawn its first frame.
-export function createDive(
-  canvas: HTMLCanvasElement,
-  boxes: HTMLCanvasElement,
-  { still, night, onReady }: { still: boolean; night: boolean; onReady?: () => void },
-): Dive {
+export function createDive(canvas: HTMLCanvasElement, { still, onReady }: { still: boolean; onReady?: () => void }): Dive {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-  const ctx = boxes.getContext('2d')!
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = THREE.PCFShadowMap
+  // How far into night it is, easing towards whichever was last chosen.
+  let night = isNight() ? 1 : 0
   const scene = new THREE.Scene()
-  // The water shading needs fog switched on; its haze is only for above water.
-  scene.fog = new THREE.Fog('#a9e4e2', 1000, 2000)
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.5, 1200)
-  camera.position.copy(CAMERA)
-  camera.lookAt(LOOK)
+  scene.fog = new THREE.Fog(DAY.low, 70, 340)
+  const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 1500)
   const fx = new Fx(scene)
-  const rand = seeded(11)
 
-  // The water all round: a far shell the water shading colours in, lighter
-  // looking up and darker looking down.
-  scene.add(new THREE.Mesh(new THREE.SphereGeometry(500, 24, 12), new THREE.MeshBasicMaterial({ color: '#000000', side: THREE.BackSide })))
-
-  scene.add(new THREE.HemisphereLight('#d8f4ff', '#2d5a6a', 1.7))
-  const sun = new THREE.DirectionalLight('#fff3d6', 1.3)
-  sun.position.set(4, 20, 8)
+  // --- sky, with the sun low over the bay; at night it sets behind the
+  // hills and the moon rises in its place, and the stars come out.
+  const { sky, uniforms: skyUniforms } = skyDome(DAY.top, DAY.low)
+  scene.add(sky)
+  const sun = new THREE.Group()
+  const sunBall = inked(new THREE.SphereGeometry(13, 24, 16), new THREE.MeshBasicMaterial({ color: '#ffd680', fog: false }), 3)
+  sunBall.castShadow = false
+  sun.add(sunBall, glow('#ffd680', 70))
+  sun.position.set(-118, 30, -320)
   scene.add(sun)
+  const moon = new THREE.Group()
+  const moonBall = inked(new THREE.SphereGeometry(9, 24, 16), new THREE.MeshBasicMaterial({ color: '#f4f1d8', fog: false }), 3)
+  moonBall.castShadow = false
+  for (const [x, y, r] of [
+    [-3, 2, 1.8],
+    [3.2, -2.4, 1.3],
+    [2.2, 3.4, 0.9],
+  ]) {
+    const crater = new THREE.Mesh(new THREE.CircleGeometry(r, 12), new THREE.MeshBasicMaterial({ color: '#dcd6b4', fog: false }))
+    crater.position.set(x, y, 8.4)
+    moonBall.add(crater)
+  }
+  moon.add(moonBall, glow('#f4f1d8', 40))
+  moon.position.set(-136, -30, -320)
+  scene.add(moon)
+  const stars = (() => {
+    const rand = seeded(5)
+    const pts: number[] = []
+    for (let i = 0; i < 320; i++) {
+      const a = (rand() - 0.5) * Math.PI * 0.9
+      const e = 0.06 + rand() * 0.5
+      pts.push(Math.sin(a) * Math.cos(e) * 900, Math.sin(e) * 900, -Math.cos(a) * Math.cos(e) * 900)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+    return new THREE.Points(g, new THREE.PointsMaterial({ color: '#fff8dc', size: 2.4, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false }))
+  })()
+  scene.add(stars)
 
-  // --- the sea floor and the reef
-  const sandGeo = new THREE.PlaneGeometry(220, 130, 70, 40).rotateX(-Math.PI / 2)
-  const sp = sandGeo.attributes.position
-  for (let i = 0; i < sp.count; i++) sp.setY(i, Math.sin(sp.getX(i) * 0.35) * 0.12 + Math.sin(sp.getZ(i) * 0.5 + sp.getX(i) * 0.1) * 0.1)
-  sandGeo.computeVertexNormals()
-  const sand = new THREE.Mesh(sandGeo, toon('#d8c28f'))
-  sand.position.set(0, SEABED, -45)
-  scene.add(sand)
-  const reef = REEF.map(([x, z, size, make]) => {
-    const piece = make()
-    piece.position.set(x, SEABED + 0.05, z)
-    piece.scale.setScalar(size)
-    piece.rotation.y = (rand() - 0.5) * 0.8
-    scene.add(piece)
-    return piece
-  })
+  // --- light: from the sun (or moon) behind and to the left, so shadows fall
+  // forward and to the right, and a soft fill from in front.
+  const hemi = new THREE.HemisphereLight(DAY.hemi, DAY.ground, DAY.ambient)
+  scene.add(hemi)
+  const light = new THREE.DirectionalLight(DAY.sun, DAY.light)
+  light.position.set(-12, 16, -8)
+  light.target.position.set(0, 0, 0)
+  light.castShadow = true
+  light.shadow.mapSize.set(2048, 2048)
+  for (const [k, v] of Object.entries({ left: -16, right: 16, top: 14, bottom: -14, far: 60 })) (light.shadow.camera as unknown as Record<string, number>)[k] = v
+  light.shadow.bias = -0.0008
+  light.shadow.normalBias = 0.02
+  light.shadow.radius = 4
+  scene.add(light, light.target)
+  const fill = new THREE.DirectionalLight(DAY.sun, DAY.fill)
+  fill.position.set(-14, 22, 16)
+  scene.add(fill)
 
-  // --- light from the surface, and specks drifting in the water
-  const beams = [-13, -6, 1, 8, 15].map((x, i) => {
-    const beam = R.sunbeam()
-    beam.material = beam.material.clone()
-    beam.position.set(x, 0, -6 - (i % 3) * 3)
-    beam.rotation.z = -0.18 + (i % 2) * 0.1
-    beam.scale.set(28 + i * 3, 16, 28 + i * 3)
-    scene.add(beam)
-    return beam
-  })
-  const SNOW = 260
-  const snowAt = new Float32Array(SNOW * 3)
-  for (let i = 0; i < SNOW; i++) snowAt.set([(rand() - 0.5) * 44, SEABED + rand() * 12, -16 + rand() * 24], i * 3)
-  const snowGeo = new THREE.BufferGeometry()
-  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowAt, 3))
-  const snow = new THREE.Points(
-    snowGeo,
-    new THREE.PointsMaterial({ map: R.speckTexture(false), color: '#e8f4f0', size: 0.09, transparent: true, opacity: 0.55, depthWrite: false }),
-  )
-  scene.add(snow)
+  // --- the sea, as on the island's page
+  const sea = createSea(DAY)
+  scene.add(...sea.meshes)
 
-  // --- him
-  const me = new DiverMe()
-  scene.add(me.root)
-
-  // --- the fish
-  // How far across the view reaches at depth z, either side of the middle.
-  const reach = (z: number) => Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * (CAMERA.z - z) * camera.aspect
-  // Puts a school in a lane, `along` of the way across (-1 left, 1 right).
-  function enter(s: School, along: number) {
-    s.z = s.kind.deep ? -9 + rand() * 3 : -8 + rand() * 11
-    s.y = SEABED + 1.2 + rand() * (s.kind.deep ? 3 : 5.5)
-    s.x = along * (reach(s.z) + 3)
+  // --- Padangbai: Mount Agung beyond, green headlands either side of the
+  // bay with houses among the trees, and the beach between them.
+  scene.add(M.horizon())
+  // Their own materials, so their greens can darken at night.
+  const GREEN = toon(GREENS.day[0]).clone()
+  const DEEP_GREEN = toon(GREENS.day[1]).clone()
+  const lump = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+  for (const [x, z, rx, h, rz, c] of [
+    [-96, -170, 56, 10, 30, DEEP_GREEN],
+    [-52, -182, 28, 6, 18, GREEN],
+    [92, -176, 56, 12, 30, DEEP_GREEN],
+    [48, -190, 26, 6, 16, GREEN],
+    [0, -232, 110, 14, 30, DEEP_GREEN],
+  ] as [number, number, number, number, number, THREE.Material][]) {
+    const hill = inked(jitter(lump.clone(), 0.07, x), c, 2)
+    hill.scale.set(rx, h, rz)
+    hill.position.set(x, -0.4, z)
+    hill.castShadow = hill.receiveShadow = false
+    scene.add(hill)
+  }
+  const beach = inked(new THREE.BoxGeometry(84, 0.8, 9), toon(M.SAND), 1.5)
+  beach.position.set(0, 0, -192)
+  scene.add(beach)
+  const town = seeded(7)
+  for (let i = 0; i < 22; i++) {
+    const x = -34 + town() * 70
+    const z = -199 - town() * 8
+    const house = new THREE.Group()
+    const wall = inked(new THREE.BoxGeometry(3, 2.2, 2.6), toon(['#f4efe6', '#f1d69e', '#e9d8c8'][i % 3]), 1.4)
+    wall.position.y = 1.1
+    const roof = inked(new THREE.ConeGeometry(2.4, 1.6, 4).rotateY(Math.PI / 4), toon(['#b8452f', '#9a3b2a', '#c4683e'][i % 3]), 1.4)
+    roof.position.y = 3
+    house.add(wall, roof)
+    house.position.set(x, 0.4 + Math.max(0, -z - 199) * 1.2, z)
+    house.scale.setScalar(1 + town() * 0.4)
+    scene.add(house)
+  }
+  for (let i = 0; i < 30; i++) {
+    const tree = inked(jitter(new THREE.IcosahedronGeometry(1, 0), 0.2, i), i % 2 ? GREEN : DEEP_GREEN, 1.4)
+    tree.position.set((i % 2 ? -1 : 1) * (44 + town() * 14), 3 + town() * 3, -184 - town() * 12)
+    tree.scale.setScalar(3 + town() * 2)
+    scene.add(tree)
   }
 
-  let nextId = 1
-  const schools: School[] = KINDS.flatMap((kind) =>
-    Array.from({ length: kind.count ?? 1 }, () => {
-      const n = kind.school ?? 1
-      const fish = Array.from({ length: n }, (_, i): Fish => {
-        const model = kind.make()
-        model.root.scale.setScalar(kind.len)
-        scene.add(model.root)
-        const spread = kind.len * 2.2
-        return {
-          model,
-          kind,
-          off: i ? new THREE.Vector3((rand() - 0.5) * spread * 2, (rand() - 0.5) * spread, (rand() - 0.5) * spread) : new THREE.Vector3(),
-          phase: rand() * 6,
-          id: nextId++,
-          sure: 0.86 + rand() * 0.12,
-          seen: 0,
-        }
-      })
-      const school: School = { fish, kind, x: 0, y: 0, z: 0, dir: rand() < 0.5 ? -1 : 1, speed: kind.speed * (0.85 + rand() * 0.3), phase: rand() * 6, yaw: 0 }
-      enter(school, (rand() - 0.5) * 2)
-      return school
-    }),
-  )
+  // --- clouds drifting across, as on the island's page
+  const clouds = [
+    { obj: M.cloud(1), scale: 3, dur: 140, delay: 30, y: 21, z: -110 },
+    { obj: M.cloud(2), scale: 2.2, dur: 110, delay: 80, y: 16, z: -80 },
+    { obj: M.cloud(3), scale: 3.4, dur: 170, delay: 130, y: 28, z: -150 },
+  ]
+  for (const c of clouds) {
+    c.obj.scale.setScalar(c.scale)
+    c.obj.traverse((o) => (o.castShadow = false))
+    scene.add(c.obj)
+  }
 
-  // --- framing: him on the left (or at the top), the text beside (or below)
+  // --- the dive boat, and who's aboard
+  const diveBoat = boat()
+  diveBoat.root.scale.setScalar(BOAT_SCALE)
+  scene.add(diveBoat.root)
+  const aboard = crew(diveBoat, still)
+  const rise = new THREE.Vector3()
+
+  // --- framing, drifting with the cursor
+  const pointer = new THREE.Vector2(window.innerWidth / 2, window.innerHeight / 3)
+  const eased = new THREE.Vector2(0, 0)
+  let frame = WIDE
+  const move = (e: PointerEvent) => pointer.set(e.clientX, e.clientY)
+  window.addEventListener('pointermove', move)
+  function aim() {
+    camera.position.set(frame.camera.x + eased.x * 2.2, frame.camera.y - eased.y * 0.8, frame.camera.z)
+    camera.lookAt(frame.look)
+    camera.updateMatrixWorld()
+  }
   let size = { w: 0, h: 0 }
   function resize() {
     const w = canvas.clientWidth
@@ -189,159 +197,113 @@ export function createDive(
     if (!w || !h || (w === size.w && h === size.h)) return
     size = { w, h }
     renderer.setSize(w, h, false)
-    const ratio = Math.min(window.devicePixelRatio, 2)
-    boxes.width = w * ratio
-    boxes.height = h * ratio
-    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    frame = w >= 768 ? WIDE : NARROW
+    camera.fov = frame.fov
     camera.aspect = w / h
     camera.updateProjectionMatrix()
+    aim()
     outlineUniforms.resolution.value.set(w, h)
-    const wide = w >= 768
-    // Where on screen his middle goes, and where in the world that is.
-    const spot = wide ? new THREE.Vector2(-0.74, -0.12) : new THREE.Vector2(-0.35, 0.4)
-    const ray = new THREE.Vector3(spot.x, spot.y, 0.5).unproject(camera).sub(camera.position).normalize()
-    const at = camera.position.clone().addScaledVector(ray, -camera.position.z / ray.z)
-    const scale = wide ? 1 : 0.78
-    me.root.scale.setScalar(scale)
-    me.root.position.copy(at).y -= 2 * scale
-    me.root.rotation.y = 0.85
+    diveBoat.root.position.copy(frame.boat)
+    diveBoat.root.rotation.y = frame.yaw
+    sun.position.x = frame.sun
+    moon.position.x = frame.moon
   }
   resize()
 
+  // --- day and night, as on the island's page: the colours ease from one to
+  // the other over a second or two, the sun sets and the moon rises, and
+  // the shadows fade out through the change and back in.
+  const mixA = new THREE.Color()
+  const mixB = new THREE.Color()
+  const mix = (a: string, b: string, k: number) => mixA.set(a).lerp(mixB.set(b), k)
+  function setLight(k: number) {
+    skyUniforms.top.value.copy(mix(DAY.top, NIGHT.top, k))
+    skyUniforms.low.value.copy(mix(DAY.low, NIGHT.low, k))
+    ;(scene.fog as THREE.Fog).color.copy(skyUniforms.low.value)
+    sea.seaMat.color.copy(mix(DAY.sea, NIGHT.sea, k))
+    sea.seaShimmer.seaDeep.value.copy(mix(DAY.seaDeep, NIGHT.seaDeep, k))
+    sea.seaShimmer.seaLight.value.copy(mix(DAY.seaLight, NIGHT.seaLight, k))
+    sea.seaShimmer.seaFoam.value.copy(mix(DAY.seaFoam, NIGHT.seaFoam, k))
+    sea.underMat.color.copy(mix(DAY.under, NIGHT.under, k))
+    hemi.color.copy(mix(DAY.hemi, NIGHT.hemi, k))
+    hemi.groundColor.copy(mix(DAY.ground, NIGHT.ground, k))
+    hemi.intensity = THREE.MathUtils.lerp(DAY.ambient, NIGHT.ambient, k)
+    light.color.copy(mix(DAY.sun, NIGHT.sun, k))
+    light.intensity = THREE.MathUtils.lerp(DAY.light, NIGHT.light, k)
+    light.shadow.intensity = THREE.MathUtils.smoothstep(Math.abs(k - 0.5) * 2, 0.3, 1)
+    fill.color.copy(light.color)
+    fill.intensity = THREE.MathUtils.lerp(DAY.fill, NIGHT.fill, k)
+    GREEN.color.copy(mix(GREENS.day[0], GREENS.night[0], k))
+    DEEP_GREEN.color.copy(mix(GREENS.day[1], GREENS.night[1], k))
+    sun.position.y = 30 - k * 60
+    moon.position.y = -30 + k * 92
+    sun.visible = k < 0.98
+    moon.visible = k > 0.02
+    ;(stars.material as THREE.PointsMaterial).opacity = k
+  }
+  setLight(night)
+
   // --- the loop
-  const lens = new THREE.Vector3()
-  const aim = new THREE.Vector3()
-  const p = new THREE.Vector3()
-  const forward = new THREE.Vector3()
   let last = performance.now()
   let t = 0
-  let breath = 1.5
   let raf = 0
 
   function tick(now: number) {
     resize()
     // (The first frame's timestamp can be from just before the scene started.)
-    const dt = still ? 0 : THREE.MathUtils.clamp((now - last) / 1000, 0, 0.05)
+    const real = THREE.MathUtils.clamp((now - last) / 1000, 0, 0.05)
+    const dt = still ? 0 : real
     last = now
     t += dt
-
-    me.update(t, still)
-    for (const piece of reef) if (piece.userData.sway) piece.rotation.z = Math.sin(t * 0.8 + piece.position.x) * piece.userData.sway
-    beams.forEach((b, i) => ((b.material as THREE.ShaderMaterial).uniforms.opacity.value = 0.11 + 0.05 * Math.sin(t * 0.5 + i * 1.7)))
-    for (let i = 0; i < SNOW; i++) {
-      let y = snowAt[i * 3 + 1] - dt * 0.12
-      if (y < SEABED) y += 12
-      snowAt[i * 3 + 1] = y
-      snowAt[i * 3] += Math.sin(t * 0.3 + i) * dt * 0.05
+    // Ambient motion stops when reduced motion is asked for.
+    const at = still ? 24 : t
+    // The camera eases towards the cursor.
+    if (!still) {
+      eased.x += (pointer.x / window.innerWidth - 0.5 - eased.x) * 0.04
+      eased.y += (pointer.y / window.innerHeight - 0.5 - eased.y) * 0.04
+      aim()
     }
-    snowGeo.attributes.position.needsUpdate = true
+    // Day and night ease into each other (at once, with reduced motion).
+    const goal = isNight() ? 1 : 0
+    night = still ? goal : night + (goal - night) * (1 - Math.exp(-real * 2.5))
+    setLight(night)
 
-    // He breathes out every few seconds: a burst of bubbles.
-    breath -= dt
-    if (breath <= 0 && !still) {
-      breath = 3 + Math.random()
-      for (let i = 0; i < 5; i++) window.setTimeout(() => fx.rise(me.regulator.getWorldPosition(new THREE.Vector3()), 0.08 + Math.random() * 0.08, 260), i * 110)
+    sea.swell(at)
+    sea.seaShimmer.shimmer.value = 0.6
+    sea.seaShimmer.seaTime.value = at
+    sea.seaShimmer.sunDir.value.copy(light.position).sub(light.target.position).setY(0).normalize().transformDirection(camera.matrixWorldInverse)
+    for (const c of clouds) {
+      const f = (((at + c.delay) % c.dur) / c.dur) * 2 - 1
+      c.obj.position.set(f * 220, c.y, c.z)
     }
+
+    // The boat rides the swell.
+    diveBoat.root.position.y = frame.boat.y + Math.sin(at * 1.1) * 0.06
+    diveBoat.root.rotation.x = Math.sin(at * 0.9 + 1) * 0.025
+    diveBoat.root.rotation.z = Math.sin(at * 0.7) * 0.015
+    aboard.update(t, dt, {
+      splash: (p) => {
+        const w = diveBoat.root.localToWorld(p.clone())
+        fx.splash(w.x, w.z, 0.8)
+      },
+      bubbles: (p) => {
+        diveBoat.root.localToWorld(rise.copy(p))
+        for (let i = 0; i < 4; i++) {
+          const x = rise.x + (Math.random() - 0.5) * 0.5
+          const z = rise.z + (Math.random() - 0.5) * 0.5
+          window.setTimeout(() => fx.bubble(x, z), i * 140)
+        }
+      },
+    })
     fx.step()
 
-    // Where his camera is pointing: the subjects loop round a spot a few
-    // units in front of the lens.
-    me.root.updateMatrixWorld()
-    me.aim(lens, aim)
-    const k = me.root.scale.x
-    const spot = lens.clone().addScaledVector(aim, 2.7 * k)
-    for (const s of schools) {
-      if (s.kind.subject) {
-        // A lazy loop, each on its own part of it.
-        const a = t * s.speed * 0.5 + s.phase
-        const x = spot.x + Math.cos(a) * 0.8 * k
-        const z = spot.z + Math.sin(a) * 0.8 * k
-        // Facing the way it's going round.
-        s.yaw = Math.atan2(-Math.cos(a), -Math.sin(a))
-        s.x = x
-        s.z = z
-        s.y = spot.y + Math.sin(a * 2 + s.phase) * 0.45 * k
-      } else {
-        s.x += s.dir * s.speed * dt
-        if (s.x * s.dir > reach(s.z) + 3) {
-          s.dir = Math.random() < 0.5 ? -1 : 1
-          enter(s, -s.dir)
-        }
-        s.yaw = s.dir > 0 ? 0 : Math.PI
-      }
-      const turn = new THREE.Euler(0, s.yaw, 0)
-      for (const f of s.fish) {
-        const bob = Math.sin(t * 0.7 + f.phase) * 0.18
-        const off = f.off.clone().applyEuler(turn)
-        f.model.root.position.set(s.x + off.x, s.y + off.y + bob, s.z + off.z)
-        f.model.root.rotation.set(0, s.yaw, Math.cos(t * 0.7 + f.phase) * 0.1)
-        f.model.swim(t + f.phase, 1)
-      }
-    }
-
-    camera.updateMatrixWorld()
-    setWater(WATER, night ? 1 : 0, camera)
+    setWater(WATER, night, camera)
     renderer.render(scene, camera)
-    drawBoxes(dt)
     if (onReady) {
       onReady()
       onReady = undefined
     }
     if (!still) raf = requestAnimationFrame(tick)
-  }
-
-  // SeaLens at work: a box round everything in front of the lens.
-  function drawBoxes(dt: number) {
-    const { w, h } = size
-    ctx.clearRect(0, 0, w, h)
-    camera.getWorldDirection(forward)
-    const perUnit = h / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
-    ctx.font = '600 12px Figtree, system-ui, sans-serif'
-    ctx.textBaseline = 'middle'
-    ctx.lineWidth = 2
-    for (const s of schools) {
-      for (const f of s.fish) {
-        f.model.root.getWorldPosition(p)
-        const to = p.clone().sub(lens)
-        const inView = to.length() < RANGE && to.angleTo(aim) < CONE
-        f.seen += ((inView ? 1 : 0) - f.seen) * (still ? 1 : Math.min(1, dt * 6))
-        if (f.seen < 0.02) continue
-        const depth = p.clone().sub(camera.position).dot(forward)
-        const k = perUnit / depth
-        const bw = f.kind.len * 1.15 * k
-        const bh = f.kind.len * (f.kind.deep ? 0.75 : 0.62) * k
-        const c = p.clone().project(camera)
-        const x = ((c.x + 1) / 2) * w - bw / 2
-        const y = ((1 - c.y) / 2) * h - bh / 2
-        ctx.globalAlpha = f.seen
-        // Corner brackets.
-        const arm = Math.min(bw, bh) * 0.3
-        ctx.strokeStyle = BOX
-        ctx.beginPath()
-        for (const [cx, cy, sx, sy] of [
-          [x, y, 1, 1],
-          [x + bw, y, -1, 1],
-          [x, y + bh, 1, -1],
-          [x + bw, y + bh, -1, -1],
-        ]) {
-          ctx.moveTo(cx + sx * arm, cy)
-          ctx.lineTo(cx, cy)
-          ctx.lineTo(cx, cy + sy * arm)
-        }
-        ctx.stroke()
-        // Its label: what it is, how sure, and its track.
-        if (bw > 26) {
-          const sure = Math.min(0.99, f.sure + Math.sin(t * 3 + f.phase) * 0.01)
-          const text = `${f.kind.label} ${sure.toFixed(2)}  #${String(f.id).padStart(2, '0')}`
-          const tw = ctx.measureText(text).width + 12
-          ctx.fillStyle = 'rgba(8, 22, 34, 0.78)'
-          ctx.fillRect(x, y - 20, tw, 18)
-          ctx.fillStyle = BOX
-          ctx.fillText(text, x + 6, y - 11)
-        }
-      }
-    }
-    ctx.globalAlpha = 1
   }
 
   // Compile the shaders before the first frame, off the main thread where
@@ -353,14 +315,36 @@ export function createDive(
     .then(() => {
       if (!disposed) raf = requestAnimationFrame(tick)
     })
-  const onResize = () => still && requestAnimationFrame(tick)
-  window.addEventListener('resize', onResize)
+  // With reduced motion the scene only draws when something changes.
+  const redraw = () => still && !disposed && requestAnimationFrame(tick)
+  window.addEventListener('resize', redraw)
+  const unsubscribe = subscribeNight(redraw)
+
+  // Whether a point on the page is over the sun (by day) or the moon (by night).
+  const ray = new THREE.Raycaster()
+  const ndc = new THREE.Vector2()
+  function onOrb(x: number, y: number) {
+    const r = canvas.getBoundingClientRect()
+    if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false
+    ndc.set(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1)
+    ray.setFromCamera(ndc, camera)
+    const orb = night > 0.5 ? moonBall : sunBall
+    return ray.intersectObject(orb, true).some((h) => !h.object.userData.outline)
+  }
 
   return {
+    click(x, y) {
+      if (!onOrb(x, y)) return false
+      toggleNight()
+      return true
+    },
+    over: onOrb,
     dispose() {
       disposed = true
       cancelAnimationFrame(raf)
-      window.removeEventListener('resize', onResize)
+      window.removeEventListener('resize', redraw)
+      window.removeEventListener('pointermove', move)
+      unsubscribe()
       renderer.dispose()
     },
   }

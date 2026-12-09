@@ -1,5 +1,6 @@
 import type { Project } from '../data/content'
 import { lockOn } from '../lib/lockOn'
+import { joinCall, warmJoin } from '../lib/join'
 
 const hostname = (url: string) => new URL(url).hostname.replace(/^www\./, '')
 // A project with a longer story has its own page, at /portfolio/<its name>/.
@@ -21,12 +22,16 @@ export default function ProjectCard({ project, className = '' }: { project: Proj
           {project.details && (
             <a
               href={page(project.title)}
+              onPointerEnter={project.title === 'MyKaleidoscope' ? warmJoin : undefined}
+              onFocus={project.title === 'MyKaleidoscope' ? warmJoin : undefined}
               onClick={(e) => {
-                // SeaLens locks on to the card and takes them there;
-                // new-tab clicks just open.
+                // SeaLens locks on to the card and takes them there, and
+                // MyKaleidoscope joins its call; new-tab clicks just open.
                 if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
                 e.preventDefault()
-                lockOn(page(project.title), e.currentTarget.closest('li')!, project.title.toLowerCase())
+                const card = e.currentTarget.closest('li')!
+                if (project.title === 'MyKaleidoscope') joinCall(page(project.title), card, { x: e.clientX, y: e.clientY })
+                else lockOn(page(project.title), card, project.title.toLowerCase())
               }}
               className="text-accent underline-offset-4 hover:underline"
             >

@@ -59,7 +59,8 @@ export type Project = {
   period?: string
   location?: string
   // The longer story, on the project's own page (a "More about" link).
-  details?: { heading: string; body?: string; points?: string[]; links?: { label: string; href: string }[] }[]
+  // newColumn: on a wide screen, start the second column with it.
+  details?: { heading: string; body?: string; points?: string[]; links?: { label: string; href: string }[]; newColumn?: boolean }[]
 }
 
 export const projects: Project[] = [
@@ -169,8 +170,55 @@ export const projects: Project[] = [
     location: 'Melbourne, VIC',
     description:
       'Goal-tracking and personal development platform for Spectrum Tuition. Built onboarding and Wheel of Life assessment flows, plus Google Calendar integration to turn goal deadlines into events.',
-    tech: ['Next.js', 'React', 'Express', 'Supabase', 'PostgreSQL', 'Tailwind CSS'],
+    tech: ['Next.js', 'React', 'TypeScript', 'Express', 'Supabase', 'PostgreSQL', 'Tailwind CSS', 'Vitest', 'Playwright'],
     logo: `${import.meta.env.BASE_URL}spectrum-tuition-logo.png`,
+    // The longer story, on its own page (/portfolio/mykaleidoscope/, Kaleidoscope.tsx).
+    details: [
+      {
+        heading: 'The brief',
+        body: 'Spectrum Tuition prepares students for entry and scholarship exams, and coaches students and adults on personal growth. Kaleidoscope Path turns that coaching method into a guided digital journey: rate where you are in life, pick one area to work on, turn it into a plan, put it in your calendar, and track your progress, then come back and reassess. For our RMIT capstone, a team of five of us built it for Spectrum over 12 weeks, as a web app and a native iOS app on one shared backend.',
+      },
+      {
+        heading: 'What it does',
+        points: [
+          'Wheel of Life: rate ten areas of your life by dragging an interactive wheel or with sliders, then preview a radar chart of your strengths and focus areas before anything is saved. Students and adults each get their own ten areas.',
+          'Focus area and Success Path: your lowest-rated area is suggested, and a four-step guided reflection turns it into a plan, saved step by step as you go.',
+          'Your calendar: commit the plan to Google Calendar, Outlook, your device\'s calendar or an .ics file, with an optional reminder.',
+          'Dashboard and quests: XP, active and past quests grouped by area, and every three tasks completed earns XP and a prompt to re-rate that area.',
+          'The Spiral Path: a scroll-driven WebGL helix of your ten areas, each opening to its rating and quests.',
+        ],
+      },
+      {
+        heading: 'How we built it',
+        body: 'The web app is Next.js 16 and React 19 in TypeScript, the iOS app SwiftUI, and both share one Supabase project for the database, sign-in and row-level security, so each learner can only ever read and write their own records, enforced by the database rather than the app. We ran it in Agile Scrum: six fortnightly sprints planned in Jira, a rotating scrum master, weekly calls with our product owner at Spectrum and our supervisor at RMIT, and code flowing through pull requests from feature branches to staging to main.',
+      },
+      {
+        heading: 'My role',
+        newColumn: true,
+        points: [
+          'Backend engineer on the web app, building core features and fixing the critical bugs.',
+          'Built the onboarding journey: the first Wheel of Life, one area at a time, starting every area unrated without ever letting a gap be saved as a finished wheel, and a progress rail that carries on from the wheel into the reflection.',
+          'Built how the Success Path reflection saves: each answer mapped onto the right student or adult record, a step at a time, so saving one step never wipes the ones beside it.',
+          'Built the Add to Google Calendar link for Success Path activities: all-day events across month ends, year ends and leap days, special characters, and time zones.',
+          'Wrote the access rules that decide whether someone is sent to sign in, to their wheel, or straight through, and made the redirect after sign-in only accept pages on the site.',
+          'Fixed the first assessment saving only to the browser and never to the database; navigation lost in a merge that left new users unable to reach their first wheel; and a New Path button that did nothing.',
+          'Added sign-out after three hours of inactivity, and date handling that uses your local day rather than UTC.',
+          'Wrote 110 automated tests: 96 Vitest unit tests and 14 Playwright end-to-end tests of the onboarding wheel and the reflection.',
+        ],
+      },
+      {
+        heading: 'The team',
+        body: 'Michael Angelo (scrum master and DevOps), Aaron Tran (frontend and UI), Atharva Shanware (iOS), Taniya Dastakeer (backend and QA) and me, with Thuy Pham of Spectrum Tuition as our product owner and Monisha Viswanathan as our supervisor at RMIT. That\'s the six of us on the call.',
+      },
+      {
+        heading: 'Where it ended up',
+        points: [
+          'Handed over to Spectrum at the end of Semester 2, 2026, with a technical design, a developer guide and a test plan.',
+          'All 374 unit tests passing at handover, plus end-to-end tests in Playwright on the web and XCTest on iOS.',
+          'The Wheel of Life is shared with Spectrum\'s Scholarship Navigator team, for reuse across their other products.',
+        ],
+      },
+    ],
   },
   {
     title: 'Machine Learning Projects',

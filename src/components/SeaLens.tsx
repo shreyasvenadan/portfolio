@@ -1,9 +1,8 @@
-// The SeaLens page: Shreyas diving and filming on the reef (scene3d/dive.ts),
-// with the longer story of SeaLens beside him, or below him on phones.
+// The SeaLens page: a dive boat out on the bay at Padangbai (scene3d/dive.ts),
+// with the longer story of SeaLens beside it, or below it on phones.
 import { useEffect, useRef } from 'react'
 import { projects } from '../data/content'
 import { pageReady } from '../lib/lockOn'
-import NightSwitch, { useNight } from './NightSwitch'
 import { prefersReducedMotion } from '../lib/sections'
 import { createDive } from '../scene3d/dive'
 
@@ -55,23 +54,37 @@ function Links() {
 
 export default function SeaLens() {
   const scene = useRef<HTMLCanvasElement>(null)
-  const boxes = useRef<HTMLCanvasElement>(null)
-  const night = useNight()
 
   useEffect(() => {
     if (!hasWebGL()) return pageReady()
-    const dive = createDive(scene.current!, boxes.current!, { still: prefersReducedMotion(), night, onReady: pageReady })
-    return () => dive.dispose()
-  }, [night])
+    const dive = createDive(scene.current!, { still: prefersReducedMotion(), onReady: pageReady })
+    // The scene sits behind the page, so clicks are hit-tested by position,
+    // and the cursor shows when it's over the sun or moon.
+    const ignore = (e: Event) => !!(e.target as Element).closest('a, button, main')
+    const point = (e: MouseEvent) => {
+      document.body.style.cursor = !ignore(e) && dive.over(e.clientX, e.clientY) ? 'var(--cursor-pointer)' : ''
+    }
+    const click = (e: MouseEvent) => {
+      if (ignore(e)) return
+      dive.click(e.clientX, e.clientY)
+      point(e)
+    }
+    window.addEventListener('click', click)
+    window.addEventListener('pointermove', point)
+    return () => {
+      window.removeEventListener('click', click)
+      window.removeEventListener('pointermove', point)
+      document.body.style.cursor = ''
+      dive.dispose()
+    }
+  }, [])
 
   return (
     <>
       <canvas ref={scene} className="dive-scene" aria-hidden />
-      <canvas ref={boxes} className="dive-boxes" aria-hidden />
       <a href={`${import.meta.env.BASE_URL}#sealens`} onClick={backToSea} className="dive-back font-display">
         ← back to the sea
       </a>
-      <NightSwitch />
 
       <main className="dive-copy">
         <p className="dive-kicker font-display">Co-founder · Tech and marketing lead</p>

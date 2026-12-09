@@ -9,7 +9,7 @@
 // T-shirt or button-up, colours of top, trousers and shoes.
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { INK, inked, seeded, toon } from './toon'
+import { INK, inked, plain, seeded, toon } from './toon'
 
 export const SKIN = '#b97848'
 const HAIR = '#1b120d'
@@ -20,22 +20,26 @@ const JEANS_COLOUR = '#24242a'
 const SHOE_COLOUR = '#1d1d22'
 const SHOE_TRIM_COLOUR = '#b7392f'
 const MOUTH = '#6e211d'
-// His club kit (the football page): red, white and blue stripes, white
-// shorts, red socks.
+// His club kit (the football page): a red shirt with a panel down the
+// front, a blue stripe up the middle with a white one either side, as in
+// the photos; white shorts, red socks.
 const KIT_RED = '#d8343a'
 const KIT_BLUE = '#2a4fa8'
 const KIT_WHITE = '#f6f2ea'
 
-// Vertical stripes wrapped round the shirt (a lathe, so u runs round it).
+// The shirt's colours, wrapped round it (a lathe, so u runs round it,
+// starting and ending at the front).
 function stripes() {
   const canvas = document.createElement('canvas')
-  canvas.width = 64
+  canvas.width = 128
   canvas.height = 4
   const ctx = canvas.getContext('2d')!
-  const order = [KIT_RED, KIT_WHITE, KIT_BLUE, KIT_WHITE]
-  for (let i = 0; i < 16; i++) {
-    ctx.fillStyle = order[i % 4]
-    ctx.fillRect(i * 4, 0, 4, 4)
+  for (let i = 0; i < canvas.width; i++) {
+    const u = (i + 0.5) / canvas.width
+    // How far round from the front, as a share of the way round.
+    const d = Math.min(u, 1 - u)
+    ctx.fillStyle = d < 0.035 ? KIT_BLUE : d < 0.075 ? KIT_WHITE : KIT_RED
+    ctx.fillRect(i, 0, 1, 4)
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.magFilter = THREE.NearestFilter
@@ -44,7 +48,7 @@ function stripes() {
   return texture
 }
 
-type Action = 'wave' | 'look' | 'shrug' | 'laugh'
+export type Action = 'wave' | 'look' | 'shrug' | 'laugh'
 const ACTIONS: Action[] = ['wave', 'look', 'shrug', 'laugh']
 const DURATION: Record<Action | 'jump', number> = { wave: 2.8, look: 3, shrug: 2, laugh: 2.2, jump: 0.95 }
 const ACTION_GAP = 6.5
@@ -79,7 +83,7 @@ export type Gaze = { x: number; y: number; near: number }
 // Haircuts: his curly top, a short cut with a quiff, long hair to the
 // shoulders, a bun, or a buzz cut (the fade alone).
 export type Cut = 'curly' | 'short' | 'long' | 'bun' | 'buzz'
-export type HeadStyle = { hair?: string; hairLight?: string; cut?: Cut; glasses?: boolean }
+export type HeadStyle = { hair?: string; hairLight?: string; cut?: Cut; glasses?: boolean; beard?: boolean }
 export type Look = HeadStyle & {
   skin?: string
   shirt?: 'button' | 'tee'
@@ -94,7 +98,7 @@ export type Look = HeadStyle & {
 // ears, nose, eyes, brows and curly hair, but no mouth (the island character
 // smiles; the diver has a regulator in). `faceZ` is how far forward the face
 // comes at (x, y), for putting things on it.
-export function buildHead(skin = toon(SKIN), { hair: hairColor = HAIR, hairLight = HAIR_LIGHT, cut = 'curly', glasses = false }: HeadStyle = {}) {
+export function buildHead(skin = toon(SKIN), { hair: hairColor = HAIR, hairLight = HAIR_LIGHT, cut = 'curly', glasses = false, beard = false }: HeadStyle = {}) {
   const head = new THREE.Group()
   const hair = new THREE.Group()
   const brows = new THREE.Group()
@@ -242,6 +246,43 @@ export function buildHead(skin = toon(SKIN), { hair: hairColor = HAIR, hairLight
     const ly = (y - 0.52) / 1.02
     return 0.9 * Math.sqrt(0.36 - (x / 0.9 / jaw(ly)) ** 2 - ly ** 2)
   }
+  if (beard) {
+    // Stubble: a shadow of hair just proud of the skin, over the jaw, the
+    // chin and the top lip and up the sideburns, with the mouth left clear.
+    // Cut from the skull itself, so it fits the face.
+    // Finer than the skull, so its edge is smooth.
+    let beardGeometry: THREE.BufferGeometry = new THREE.SphereGeometry(0.6, 72, 54)
+    beardGeometry.deleteAttribute('uv')
+    beardGeometry.deleteAttribute('normal')
+    beardGeometry = mergeVertices(beardGeometry)
+    const bp = beardGeometry.attributes.position
+    for (let v = 0; v < bp.count; v++) {
+      const y = bp.getY(v)
+      bp.setX(v, bp.getX(v) * jaw(y))
+      if (y < -0.46) bp.setY(v, -0.46 + (y + 0.46) * 0.45)
+    }
+    beardGeometry.computeVertexNormals()
+    const inBeard = (v: number) => {
+      const x = bp.getX(v) * 0.9
+      const y = 0.52 + bp.getY(v) * 1.02
+      const z = bp.getZ(v) * 0.9
+      if (z < -0.05) return false
+      if ((x / 0.15) ** 2 + ((y - 0.27) / 0.075) ** 2 < 1) return false
+      return y < 0.4 || (Math.abs(x) > 0.38 && y < 0.6)
+    }
+    const index = beardGeometry.index!
+    const kept: number[] = []
+    for (let i = 0; i < index.count; i += 3) {
+      const [a, b, c] = [index.getX(i), index.getX(i + 1), index.getX(i + 2)]
+      if (inBeard(a) && inBeard(b) && inBeard(c)) kept.push(a, b, c)
+    }
+    beardGeometry.setIndex(kept)
+    const shade = (skin as THREE.MeshToonMaterial).color.clone().lerp(new THREE.Color(hairColor), 0.55)
+    const growth = plain(beardGeometry, toon(`#${shade.getHexString()}`))
+    growth.scale.set(0.9 * 1.02, 1.02 * 1.012, 0.9 * 1.035)
+    growth.position.y = 0.52
+    head.add(growth)
+  }
   return { head, hair, brows, eyes, pupils, faceZ }
 }
 
@@ -269,6 +310,10 @@ export class Character {
   private phase = 0
   // 0 to 1: concentrating (juggling a ball), so no idle waving or shrugging.
   focus = 0
+  // What he does every few seconds when idle, in turn.
+  idle: Action[] = ACTIONS
+  // A wave hello, once, starting at this time (as given to update()).
+  helloAt = -100
   // Strolling rather than running: the same stride, but arms looser and a
   // smile rather than an open mouth.
   walking = false
@@ -516,8 +561,14 @@ export class Character {
     // --- Idle actions, one every few seconds, plus click-to-jump.
     const since = t - 1.5
     const slot = Math.floor(since / ACTION_GAP)
-    const action = ACTIONS[((slot % ACTIONS.length) + ACTIONS.length) % ACTIONS.length]
-    const ax = since >= 0 ? (since - slot * ACTION_GAP) / DURATION[action] : -1
+    const idle = this.idle
+    let action = idle[((slot % idle.length) + idle.length) % idle.length]
+    let ax = since >= 0 ? (since - slot * ACTION_GAP) / DURATION[action] : -1
+    const hello = (t - this.helloAt) / DURATION.wave
+    if (hello >= 0 && hello < 1) {
+      action = 'wave'
+      ax = hello
+    }
     const e = still ? 0 : envelope(ax) * (1 - busy)
     const on = (name: Action) => (action === name ? e : 0)
     const jx = (t - this.jumpAt) / DURATION.jump

@@ -9,7 +9,7 @@ export default defineConfig({
   base: '/portfolio/',
   plugins: [react(), tailwindcss()],
   build: {
-    // More pages, so /portfolio/resume/, /portfolio/sealens/, /portfolio/football/, /portfolio/academy/,
+    // More pages, so /portfolio/resume/, /portfolio/sealens/, /portfolio/mykaleidoscope/, /portfolio/football/, /portfolio/academy/,
     // /portfolio/institute/, /portfolio/rmit/ and /portfolio/youtube/ work on GitHub
     // Pages without a router.
     rollupOptions: {
@@ -17,6 +17,7 @@ export default defineConfig({
         main: fileURLToPath(new URL('index.html', import.meta.url)),
         resume: fileURLToPath(new URL('resume/index.html', import.meta.url)),
         sealens: fileURLToPath(new URL('sealens/index.html', import.meta.url)),
+        mykaleidoscope: fileURLToPath(new URL('mykaleidoscope/index.html', import.meta.url)),
         football: fileURLToPath(new URL('football/index.html', import.meta.url)),
         academy: fileURLToPath(new URL('academy/index.html', import.meta.url)),
         institute: fileURLToPath(new URL('institute/index.html', import.meta.url)),

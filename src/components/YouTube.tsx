@@ -1,6 +1,5 @@
 // The YouTube page, /portfolio/youtube/, opened by the camera on the island
-// taking a photo (src/lib/snap.ts). Shreyas's channel as a film: the banner
-// ("a film by shreyas venadan") seen through a camera's viewfinder, the
+// taking a photo (src/lib/snap.ts). Shreyas's channel as a film: the banner, the
 // photo just taken pinned beside it, the featured film up in lights on a
 // cinema marquee, the rest of the films on a contact sheet of negatives
 // (point at one and it's ringed in grease pencil), and the shorts running
@@ -39,48 +38,37 @@ function PlayIcon({ className }: { className?: string }) {
   )
 }
 
-// A running timecode, hh:mm:ss:ff at 24 frames a second, from when the page
-// opened. Written straight into the element, so the page doesn't re-render
-// 24 times a second.
-function Timecode() {
-  const el = useRef<HTMLSpanElement>(null)
+// The banner, coming into focus. Scrolled past, it slides down at half the
+// scroll and zooms in a little, so its middle (Shreyas and his name) stays
+// in the middle of what's left of it on screen.
+function Banner() {
+  const hero = useRef<HTMLDivElement>(null)
+  const move = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    const start = performance.now()
-    const pad = (n: number) => String(n).padStart(2, '0')
+    if (prefersReducedMotion()) return
+    let frame = 0
     const draw = () => {
-      const f = Math.floor(((performance.now() - start) / 1000) * 24)
-      const s = Math.floor(f / 24)
-      if (el.current) el.current.textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}:${pad(f % 24)}`
+      frame = 0
+      const h = hero.current?.offsetHeight ?? 0
+      const s = Math.min(Math.max(window.scrollY, 0), h)
+      if (move.current) move.current.style.transform = `translateY(${s / 2}px) scale(${1 + (s / (h || 1)) * 0.15})`
+    }
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(draw)
     }
     draw()
-    if (prefersReducedMotion()) return
-    const timer = window.setInterval(draw, 1000 / 24)
-    return () => window.clearInterval(timer)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onScroll)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onScroll)
+    }
   }, [])
-  return <span ref={el} />
-}
-
-// The banner, through the viewfinder: corner marks, REC, the timecode and
-// the camera's settings round the edge.
-function Viewfinder() {
   return (
-    <div className="yt-hero">
-      <img src={channel.banner} alt="Channel banner: a plane's wing over red-lit clouds at dusk, and the words “a film by Shreyas Venadan”." className="yt-banner" />
-      <div className="yt-bars" aria-hidden />
-      <div className="yt-finder" aria-hidden>
-        <span className="yt-corner yt-tl" />
-        <span className="yt-corner yt-tr" />
-        <span className="yt-corner yt-bl" />
-        <span className="yt-corner yt-br" />
-        <span className="yt-rec">
-          <i /> rec
-        </span>
-        <span className="yt-settings">4k · 24p · 180°</span>
-        <span className="yt-time">
-          <Timecode />
-        </span>
-        <span className="yt-lens">iso 800 · f/1.8</span>
-        <span className="yt-cross" />
+    <div ref={hero} className="yt-hero">
+      <div ref={move} className="yt-banner-move">
+        <img src={channel.banner} alt="Channel banner: Shreyas on a rocky ridge above a bay of steep, golden hills and blue sea, the words “Shreyas Venadan” painted in yellow beside him." className="yt-banner" />
       </div>
     </div>
   )
@@ -310,7 +298,7 @@ export default function YouTube({ photo }: { photo: string | null }) {
         ← back to the island
       </a>
       <main className="yt-page">
-        <Viewfinder />
+        <Banner />
         <ChannelCard photo={photo} />
         <NowShowing play={setPlaying} />
         <ContactSheet play={setPlaying} />

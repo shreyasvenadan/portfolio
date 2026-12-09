@@ -10,7 +10,11 @@
 // - the clubrooms off to the right, with flags on the roof;
 // - two teammates standing about, floodlight towers, gum trees.
 //
-// Click him or the ball (or call shoot()) and he turns and shoots. Mostly
+// Click anywhere and he shoots that way: into the net (or the keeper's
+// gloves, more often the nearer it is to him), off the frame, or over or
+// wide and on into whatever's there: the crowd (bonking whoever it hits),
+// the hoardings, the trees, the clubrooms, or out of the ground. Click him or the ball (or call shoot()) and he picks
+// his own spot: mostly
 // he scores, the keeper diving the wrong way, the crowd jumping up and the
 // scoreboard ticking over; but sometimes the keeper saves it, or it comes
 // back off a post or the bar, or flies over or wide into the hoardings, and
@@ -51,7 +55,7 @@ const STAND = { front: -29, x0: -21, x1: 5, rows: 5, step: 0.62, depth: 1.35 }
 const FONT = `'Pencil Child', 'Comic Sans MS', cursive`
 
 export type PitchStats = { juggles: number; goals: number }
-export type Pitch = { shoot(): void; setNight(night: boolean): void; dispose(): void }
+export type Pitch = { shoot(aim?: THREE.Vector3, into?: THREE.Vector3): void; setNight(night: boolean): void; dispose(): void }
 
 type Animate = (t: number, dt: number) => void
 
@@ -68,6 +72,8 @@ export function createPitch(
   const camera = new THREE.PerspectiveCamera(30, 1, 0.5, 1200)
   const rand = seeded(7)
   const animations: Animate[] = []
+  // What a shot over or wide can fly into, beyond the goal.
+  const scenery: THREE.Object3D[] = []
 
   // --- sky
   const skyUniforms = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() } }
@@ -266,6 +272,7 @@ export function createPitch(
   const rail = inked(new THREE.CylinderGeometry(0.05, 0.05, 120, 6).rotateZ(Math.PI / 2), railMat, 1.5)
   rail.position.set(0, 1.12, RAIL_Z)
   scene.add(rail)
+  scenery.push(grass, rough, rail)
   const HONOURS: [string, string, string][] = [
     ['best & fairest', '2026', '#d8343a'],
     ['golden boot', '2026', '#f2c230'],
@@ -315,12 +322,14 @@ export function createPitch(
     m.position.set(x, BOARD.h / 2 + 0.02, RAIL_Z - 0.4)
     m.rotation.x = -0.08
     scene.add(m)
+    scenery.push(m)
   })
 
   // --- the stand behind the goal: stepped terraces of seats under a roof on
   // posts, a crowd in it, bunting along the front, the scoreboard on top
   const stand = new THREE.Group()
   scene.add(stand)
+  scenery.push(stand)
   const standW = STAND.x1 - STAND.x0
   const standMid = (STAND.x0 + STAND.x1) / 2
   const concrete = toon('#c9c2b4')
@@ -376,7 +385,8 @@ export function createPitch(
   const hairGeometry = new THREE.SphereGeometry(0.32, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55)
   const armGeometry = new THREE.CapsuleGeometry(0.09, 0.5, 3, 6).translate(0, -0.3, 0)
   const scarfGeometry = new THREE.TorusGeometry(0.22, 0.08, 6, 12).rotateX(Math.PI / 2)
-  type Fan = { root: THREE.Group; arms: THREE.Group[]; base: number; phase: number; keen: number }
+  // `bonk`: when a ball last hit them.
+  type Fan = { root: THREE.Group; arms: THREE.Group[]; base: number; phase: number; keen: number; bonk: number }
   const fans: Fan[] = []
   for (let r = 0; r < STAND.rows; r++) {
     for (let x = STAND.x0 + 0.8; x < STAND.x1 - 0.6; x += 1.05) {
@@ -410,7 +420,7 @@ export function createPitch(
       root.position.set(x + (rand() - 0.5) * 0.3, base, STAND.front - STAND.depth * (r + 0.5) + 0.05)
       root.rotation.y = (rand() - 0.5) * 0.4
       stand.add(root)
-      fans.push({ root, arms, base, phase: rand() * 10, keen: 0.6 + rand() * 0.4 })
+      fans.push({ root, arms, base, phase: rand() * 10, keen: 0.6 + rand() * 0.4, bonk: -10 })
     }
   }
   // After a goal they're up on their feet, jumping, arms waving; after a
@@ -426,6 +436,13 @@ export function createPitch(
       // Now and then one of them shifts in their seat.
       f.root.rotation.z = Math.sin(t * 0.7 + f.phase) * 0.04
       f.root.rotation.x = cheer ? 0 : -up * f.keen * 0.18
+      // Hit by the ball: knocked back, wobbling.
+      const b = t - f.bonk
+      if (b >= 0 && b < 1.2) {
+        const k = 1 - b / 1.2
+        f.root.rotation.x -= Math.sin(b * 11) * 0.4 * k + 0.25 * k
+        f.root.rotation.z += Math.sin(b * 7) * 0.2 * k
+      }
       const raise = cheer ? 2.6 + Math.sin(t * 9 + f.phase) * 0.25 : 2.35
       f.arms.forEach((a, i) => (a.rotation.z = (i ? 1 : -1) * (0.15 + up * f.keen * raise)))
     }
@@ -481,6 +498,7 @@ export function createPitch(
   board.position.set(GOAL.x - 2, ROOF_Y + 0.6 + 1.4 + SB.h / 2, (STAND.front + standBack) / 2)
   board.rotation.y = 0.06
   scene.add(board)
+  scenery.push(board)
 
   // --- the clubrooms, off to the right: brick, two storeys, a balcony
   // along the top one, flags on the roof
@@ -488,6 +506,7 @@ export function createPitch(
   club.position.set(23, 0, -36)
   club.rotation.y = -0.35
   scene.add(club)
+  scenery.push(club)
   const CW = 16
   const CH = 7.4
   const brick = inked(new THREE.BoxGeometry(CW, CH, 7), toon('#b5553c'), 2.5)
@@ -608,6 +627,7 @@ export function createPitch(
     // Turned to face the middle of the pitch, in front of the goal.
     tower.lookAt(0, 0, 2)
     scene.add(tower)
+    scenery.push(tower)
     // The beam: a long open cone from the lamps down to the pitch.
     const from = new THREE.Vector3(x, H + 0.4, z)
     const to = new THREE.Vector3(x * 0.25, 0, z * 0.25 + 2)
@@ -641,6 +661,7 @@ export function createPitch(
     }
     tree.position.set(x, 0, z)
     scene.add(tree)
+    scenery.push(tree)
   }
 
   // --- him, and the ball
@@ -662,7 +683,7 @@ export function createPitch(
   scene.add(keeper.root)
   // Which way he dives, how far, and when, for the shot that's on. With no
   // direction he jumps straight up.
-  let dive = { dir: 0, reach: 2, at: -10, up: -10 }
+  let dive: { dir: number; reach: number; at: number; up: number; lift?: number } = { dir: 0, reach: 2, at: -10, up: -10 }
   // Where he stands, swaying across his line, at a moment.
   const keeperX = (at: number) => GOAL.x - 0.2 + Math.sin(at * 0.9) * 0.6
 
@@ -759,7 +780,7 @@ export function createPitch(
   type Leg = { to: THREE.Vector3; dur: number; arc: number; hit?: () => void }
   type State =
     | { kind: 'juggle'; foot: 0 | 1; next: 0 | 1; tapped: boolean }
-    | { kind: 'shot'; struck: boolean; kicked: boolean; outcome: Outcome; legs: Leg[] }
+    | { kind: 'shot'; struck: boolean; kicked: boolean; outcome: Outcome; legs: Leg[]; aim?: THREE.Vector3; into?: THREE.Vector3 }
     | { kind: 'after'; at: number; outcome: Outcome }
     | { kind: 'drop' }
   let state: State = { kind: 'juggle', foot: 0, next: 1, tapped: false }
@@ -787,16 +808,18 @@ export function createPitch(
   me.root.updateMatrixWorld()
   juggle(0, 1)
 
-  function shoot() {
+  // `aim`: where on the goal line (z = GOAL.z) he's aiming, if anywhere;
+  // `into`: where it ends up if that's over or wide.
+  function shoot(aim?: THREE.Vector3, into?: THREE.Vector3) {
     if (still || state.kind !== 'juggle') return
-    // He turns to the goal while the ball drops to his striking foot.
-    const toGoal = GOAL.clone().sub(me.root.position)
+    // He turns to where he's aiming while the ball drops to his striking foot.
+    const toGoal = (aim ?? GOAL).clone().setY(0).sub(me.root.position)
     yawTo = Math.atan2(toGoal.x, toGoal.z)
     const turned = new THREE.Object3D()
     turned.rotation.y = yawTo
     turned.updateMatrixWorld()
     const strike = turned.localToWorld(new THREE.Vector3(-0.21, BALL + 0.05, 0.75))
-    state = { kind: 'shot', struck: false, kicked: false, outcome: pickOutcome(), legs: [] }
+    state = { kind: 'shot', struck: false, kicked: false, outcome: aim ? aimedOutcome(aim) : pickOutcome(), legs: [], aim, into }
     fly(ball.position.clone(), strike, 0.55, 0.5)
   }
 
@@ -813,6 +836,21 @@ export function createPitch(
     let r = rand()
     for (const [o, p] of ODDS) if ((r -= p) < 0) return o
     return 'goal'
+  }
+
+  // Aimed: what's on target goes in or is saved (the nearer the keeper, and
+  // the lower, the likelier he gets it); the frame, if it's right on it;
+  // otherwise over or wide.
+  function aimedOutcome(aim: THREE.Vector3): Outcome {
+    const hw = GOAL_W / 2
+    const dx = Math.abs(aim.x - GOAL.x)
+    if (aim.y > GOAL_H + 0.15) return 'over'
+    if (dx > hw + 0.15) return 'wide'
+    if (dx > hw - 0.4) return 'post'
+    if (aim.y > GOAL_H - 0.35) return 'bar'
+    const near = 1 - THREE.MathUtils.clamp(Math.abs(aim.x - keeperX(t + 0.6)) / hw, 0, 1)
+    const low = aim.y < 1.6 ? 1 : 0.55
+    return rand() < 0.15 + 0.5 * near * low ? 'save' : 'goal'
   }
 
   // When the net bulges, and when the frame of the goal rattles.
@@ -848,15 +886,17 @@ export function createPitch(
   }
 
   // The path of the shot once struck, and the keeper's dive for it.
-  function plan(outcome: Outcome, from: THREE.Vector3): Leg[] {
-    const side = rand() < 0.5 ? -1 : 1
+  function plan(outcome: Outcome, from: THREE.Vector3, target?: THREE.Vector3, into?: THREE.Vector3): Leg[] {
     const hw = GOAL_W / 2
     const gx = GOAL.x
     const gz = GOAL.z
+    const side = target ? (target.x < gx ? -1 : 1) : rand() < 0.5 ? -1 : 1
     switch (outcome) {
       case 'goal': {
-        // Into a corner, the keeper going the other way.
-        const aim = new THREE.Vector3(gx + side * (0.6 + rand() * (hw - 1.3)), 0.45 + rand() * (GOAL_H - 1.1), gz - 0.35)
+        // Into a corner (or where he aimed), the keeper going the other way.
+        const aim = target
+          ? new THREE.Vector3(THREE.MathUtils.clamp(target.x, gx - hw + 0.45, gx + hw - 0.45), THREE.MathUtils.clamp(target.y, 0.3, GOAL_H - 0.45), gz - 0.35)
+          : new THREE.Vector3(gx + side * (0.6 + rand() * (hw - 1.3)), 0.45 + rand() * (GOAL_H - 1.1), gz - 0.35)
         dive = { dir: -side, reach: 2, at: t + 0.12, up: t + 2.6 }
         return [
           { to: aim, dur: 0.6, arc: 0.6, hit: scored },
@@ -865,6 +905,35 @@ export function createPitch(
         ]
       }
       case 'save': {
+        if (target) {
+          const kx = keeperX(t + 0.6)
+          const dist = Math.abs(target.x - kx)
+          const dir = target.x < kx ? -1 : 1
+          if (dist < 1.2) {
+            // Straight at him: he jumps, takes it on the body, and it
+            // bounces back out onto the pitch.
+            const at = new THREE.Vector3(kx, THREE.MathUtils.clamp(target.y, 0.6, 2), KEEPER_Z + 0.35)
+            dive = { dir: 0, reach: 0, at: t + 0.2, up: t + 1 }
+            const land = new THREE.Vector3(kx + (rand() - 0.5) * 3, BALL, gz + 5 + rand() * 2)
+            return [
+              { to: at, dur: 0.6, arc: 0.4, hit: () => missed('shrug') },
+              { to: land, dur: 0.8, arc: 1.2 },
+              { to: land.clone().add(new THREE.Vector3(0, 0, 1.2)), dur: 0.5, arc: 0.3 },
+            ]
+          }
+          // Out at full stretch to where it's going, high or low, and he
+          // palms it round the post.
+          const reach = THREE.MathUtils.clamp(dist - 1.45, 0.3, 2.2)
+          const lift = THREE.MathUtils.clamp(target.y - 0.8, 0, 1.2)
+          const hands = new THREE.Vector3(kx + dir * (reach + 1.45), 0.55 + lift, KEEPER_Z + 0.2)
+          dive = { dir, reach, at: t + 0.15, up: t + 2.4, lift }
+          const out = new THREE.Vector3(gx + dir * (hw + 2.4), BALL, gz - 1.6)
+          return [
+            { to: hands, dur: 0.6, arc: 0.35, hit: () => missed('shrug') },
+            { to: out, dur: 0.75, arc: 1.7 },
+            { to: out.clone().add(new THREE.Vector3(dir * 1.6, 0, -1.4)), dur: 0.6, arc: 0.3 },
+          ]
+        }
         // He guesses right: the ball meets him at full stretch, and he
         // palms it round the post.
         const reach = 0.9
@@ -884,8 +953,8 @@ export function createPitch(
         // out onto the pitch, bouncing.
         const aim =
           outcome === 'post'
-            ? new THREE.Vector3(gx + side * (hw - 0.25), 0.6 + rand() * 1.5, gz)
-            : new THREE.Vector3(gx + (rand() - 0.5) * (GOAL_W - 2), GOAL_H - 0.28, gz)
+            ? new THREE.Vector3(gx + side * (hw - 0.25), target ? THREE.MathUtils.clamp(target.y, 0.4, GOAL_H - 0.4) : 0.6 + rand() * 1.5, gz)
+            : new THREE.Vector3(target ? target.x : gx + (rand() - 0.5) * (GOAL_W - 2), GOAL_H - 0.28, gz)
         dive = outcome === 'post' ? { dir: -side, reach: 1.4, at: t + 0.2, up: t + 2.2 } : { dir: 0, reach: 0, at: t + 0.25, up: t + 0.9 }
         const land = new THREE.Vector3(aim.x - side * (1.5 + rand() * 2) * (outcome === 'post' ? 1 : 0.5), BALL, gz + 4 + rand() * 3)
         const step = land.clone().sub(aim).setY(0).multiplyScalar(0.45)
@@ -898,9 +967,15 @@ export function createPitch(
       }
       case 'over':
       case 'wide': {
+        if (into) return flyInto(outcome, from, into)
         // Over the bar, or past a post, and into the hoardings behind.
-        const at =
-          outcome === 'over'
+        const at = target
+          ? new THREE.Vector3(
+              THREE.MathUtils.clamp(target.x, gx - hw - 6, gx + hw + 6),
+              THREE.MathUtils.clamp(target.y, outcome === 'over' ? GOAL_H + 0.5 : 0.4, GOAL_H + 3.5),
+              gz,
+            )
+          : outcome === 'over'
             ? new THREE.Vector3(gx + (rand() - 0.5) * (GOAL_W - 1), GOAL_H + 0.7 + rand() * 0.8, gz)
             : new THREE.Vector3(gx + side * (hw + 0.6 + rand() * 1.2), 0.6 + rand() * 1.2, gz)
         dive = outcome === 'over' ? { dir: 0, reach: 0, at: t + 0.25, up: t + 0.9 } : { dir: side, reach: 1.2, at: t + 0.2, up: t + 2.2 }
@@ -911,6 +986,52 @@ export function createPitch(
         ]
       }
     }
+  }
+
+  // Where a ball that's come down at (x, z) comes to rest: on the step of
+  // the stand it's over, or on the grass.
+  function restY(x: number, z: number) {
+    if (x < STAND.x0 || x > STAND.x1 || z > STAND.front || z < standBack) return BALL
+    const r = Math.min(STAND.rows - 1, Math.floor((STAND.front - z) / STAND.depth))
+    return STAND.step * (r + 1) + 0.22 + BALL
+  }
+
+  // Over or wide, on into what he aimed at: there, then down off it.
+  function flyInto(outcome: Outcome, from: THREE.Vector3, into: THREE.Vector3): Leg[] {
+    const dist = Math.hypot(into.x - from.x, into.z - from.z)
+    const dur = THREE.MathUtils.clamp(dist / 20, 0.6, 2.2)
+    let arc = dist * 0.05
+    // Clear the bar on the way, if it's going over it.
+    const ug = (GOAL.z - from.z) / (into.z - from.z)
+    if (outcome === 'over' && ug > 0 && ug < 1) {
+      const base = from.y + (into.y - from.y) * ug
+      arc = Math.max(arc, (GOAL_H + 0.5 - base) / (4 * ug * (1 - ug)))
+    }
+    const hit = () => {
+      missed('shrug')
+      // Whoever it hits in the crowd gets a knock.
+      let near: Fan | undefined
+      let best = 1.3
+      const at = new THREE.Vector3()
+      for (const f of fans) {
+        const d = f.root.getWorldPosition(at).setY(at.y + 0.8).distanceTo(into)
+        if (d < best) [best, near] = [d, f]
+      }
+      if (near) near.bonk = t
+    }
+    // Back off what it hit, a little towards the pitch, and down; or, if
+    // it was the grass, bouncing on.
+    const away = new THREE.Vector3(from.x - into.x, 0, from.z - into.z).normalize()
+    if (into.y < BALL + 0.05) away.negate()
+    const dx = into.x + away.x * 0.9
+    const dz = into.z + away.z * 0.9
+    const down = new THREE.Vector3(dx, restY(dx, dz), dz)
+    const fall = Math.max(0, into.y - down.y)
+    return [
+      { to: into, dur, arc, hit },
+      { to: down, dur: 0.35 + Math.sqrt(fall) * 0.2, arc: 0.4 },
+      { to: down.clone().addScaledVector(away, 0.6), dur: 0.4, arc: 0.15 },
+    ]
   }
 
   // --- pointing at him or the ball, and clicking
@@ -924,9 +1045,24 @@ export function createPitch(
     return ray.intersectObjects([ball, me.hitTarget()], true).length > 0
   }
   const onMove = (e: PointerEvent) => {
-    canvas.style.cursor = !still && state.kind === 'juggle' && pick(e) ? 'var(--cursor-pointer)' : ''
+    canvas.style.cursor = still || state.kind !== 'juggle' ? '' : pick(e) ? 'var(--cursor-pointer)' : 'crosshair'
   }
-  const onClick = (e: PointerEvent) => pick(e) && shoot()
+  // Where a click points, on the goal line, if it's out in front of him.
+  const goalLine = new THREE.Plane(new THREE.Vector3(0, 0, 1), -GOAL.z)
+  const aimAt = new THREE.Vector3()
+  // On him or the ball, he picks his spot; anywhere else, he shoots that way.
+  const onClick = (e: PointerEvent) => {
+    if (pick(e)) return shoot()
+    if (!ray.ray.intersectPlane(goalLine, aimAt)) return
+    // What's there, if he misses the goal: the first thing the click lands
+    // on, just short of it; or nothing, and it's out of the ground.
+    const hit = ray.intersectObjects(scenery, true)[0]
+    const into = hit
+      ? hit.point.clone().addScaledVector(ray.ray.direction, -BALL)
+      : ray.ray.at((ray.ray.origin.z + 70) / -ray.ray.direction.z, new THREE.Vector3())
+    into.y = Math.max(BALL, into.y)
+    shoot(new THREE.Vector3(aimAt.x, Math.max(0.3, aimAt.y), GOAL.z), into)
+  }
   canvas.addEventListener('pointermove', onMove)
   canvas.addEventListener('click', onClick as (e: Event) => void)
 
@@ -947,6 +1083,8 @@ export function createPitch(
       const ease = p * p * (3 - 2 * p)
       x += dive.dir * ease * dive.reach
       y = Math.sin(Math.min(1, d) * Math.PI) * (dive.dir ? 0.5 : 0.9) * (1 - r)
+      // Up for a high one: held there till the ball's in his hands, then down.
+      if (dive.lift) y += dive.lift * ease * (1 - THREE.MathUtils.clamp((t - dive.at - 0.5) / 0.4, 0, 1))
       roll = -dive.dir * ease * 1.35
     }
     k.position.set(x, y, KEEPER_Z)
@@ -1006,7 +1144,7 @@ export function createPitch(
       if (!state.struck) {
         // Struck: off along the shot's path, the keeper diving for it.
         state.struck = true
-        state.legs = plan(state.outcome, ball.position.clone())
+        state.legs = plan(state.outcome, ball.position.clone(), state.aim, state.into)
       } else state.legs.shift()?.hit?.()
       const leg = state.legs[0]
       if (leg) fly(ball.position.clone(), leg.to, leg.dur, leg.arc)
