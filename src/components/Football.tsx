@@ -148,7 +148,7 @@ function Gallery({ onOpen, shown, filter, setFilter }: {
 export default function Football() {
   const scene = useRef<HTMLCanvasElement>(null)
   const pitch = useRef<Pitch | null>(null)
-  const [stats, setStats] = useState<PitchStats>({ juggles: 0, goals: 0 })
+  const [stats, setStats] = useState<PitchStats>({ juggles: 0, goals: 0, against: 0 })
   const [live, setLive] = useState(false)
   const [filter, setFilter] = useState<Filter>('all')
   const [open, setOpen] = useState<number | null>(null)
@@ -187,7 +187,7 @@ export default function Football() {
             keepy-uppies <b>{stats.juggles}</b>
           </span>
           <span>
-            goals <b>{stats.goals}</b>
+            home <b>{stats.goals}</b> – <b>{stats.against}</b> away
           </span>
           <button type="button" onClick={() => pitch.current?.shoot()} className="pitch-shoot">
             shoot!

@@ -38,6 +38,85 @@ function PlayIcon({ className }: { className?: string }) {
   )
 }
 
+// Pulled down past the top, the page comes down after the finger (or the
+// trackpad), stiffer the further it goes, and springs back when let go,
+// showing the banner's reflection above it (.yt-mirror). The browser's own
+// bounce is off on this page (index.css): it would only show a flat colour
+// up there, as browsers don't draw a page's content above its top.
+// Only a short way: a bounce, not a section.
+const PULL_MAX = 90
+function usePullDown(page: React.RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = page.current
+    if (!el || prefersReducedMotion()) return
+    let pull = 0
+    let frame = 0
+    let lastInput = 0
+    let touchY: number | null = null
+    const show = () => {
+      el.style.transform = pull > 0.5 ? `translateY(${Math.round(pull)}px)` : ''
+    }
+    // Springing back once nothing's pulling it, then stopping.
+    const settle = () => {
+      frame = 0
+      if (touchY === null && performance.now() - lastInput > 90) pull *= 0.82
+      if (pull < 0.5) pull = 0
+      show()
+      if (pull > 0) frame = requestAnimationFrame(settle)
+    }
+    const kick = () => {
+      if (!frame) frame = requestAnimationFrame(settle)
+    }
+    const onWheel = (e: WheelEvent) => {
+      if (window.scrollY > 0 || e.ctrlKey) return
+      if (e.deltaY < 0) {
+        // Each nudge gives less, the further down it already is.
+        pull = Math.min(PULL_MAX, pull - e.deltaY * 0.3 * (1 - pull / PULL_MAX))
+      } else if (pull > 0) {
+        // Scrolling back down takes up the pull before the page scrolls.
+        e.preventDefault()
+        pull = Math.max(0, pull - e.deltaY)
+      } else return
+      lastInput = performance.now()
+      kick()
+    }
+    const onTouchStart = (e: TouchEvent) => {
+      touchY = e.touches[0].clientY + pull
+    }
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchY === null) return
+      const y = e.touches[0].clientY
+      // Still scrolling up to the top: count the pull from where it gets there.
+      if (window.scrollY > 0) {
+        touchY = y
+        return
+      }
+      const dy = Math.max(0, y - touchY)
+      pull = PULL_MAX * (1 - 1 / ((dy * 0.4) / PULL_MAX + 1))
+      kick()
+    }
+    const onTouchEnd = () => {
+      touchY = null
+      lastInput = 0
+      kick()
+    }
+    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchmove', onTouchMove, { passive: true })
+    window.addEventListener('touchend', onTouchEnd)
+    window.addEventListener('touchcancel', onTouchEnd)
+    return () => {
+      cancelAnimationFrame(frame)
+      el.style.transform = ''
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onTouchEnd)
+      window.removeEventListener('touchcancel', onTouchEnd)
+    }
+  }, [page])
+}
+
 // The banner, coming into focus. Scrolled past, it slides down at half the
 // scroll and zooms in a little, so its middle (Shreyas and his name) stays
 // in the middle of what's left of it on screen.
@@ -66,9 +145,17 @@ function Banner() {
     }
   }, [])
   return (
-    <div ref={hero} className="yt-hero">
-      <div ref={move} className="yt-banner-move">
-        <img src={channel.banner} alt="Channel banner: Shreyas on a rocky ridge above a bay of steep, golden hills and blue sea, the words “Shreyas Venadan” painted in yellow beside him." className="yt-banner" />
+    <div className="yt-hero-wrap">
+      {/* Above it, out of sight unless the page is pulled down past its top:
+          the banner again, upside down, as if reflected, so it carries on
+          up there rather than going black. */}
+      <div className="yt-mirror" aria-hidden="true">
+        <img src={channel.banner} alt="" />
+      </div>
+      <div ref={hero} className="yt-hero">
+        <div ref={move} className="yt-banner-move">
+          <img src={channel.banner} alt="Channel banner: Shreyas on a rocky ridge above a bay of steep, golden hills and blue sea, the words “Shreyas Venadan” painted in yellow beside him." className="yt-banner" />
+        </div>
       </div>
     </div>
   )
@@ -292,12 +379,14 @@ function Projector({ playing, onClose }: { playing: Playing; onClose: () => void
 export default function YouTube({ photo }: { photo: string | null }) {
   const [playing, setPlaying] = useState<Playing | null>(null)
   const close = useCallback(() => setPlaying(null), [])
+  const page = useRef<HTMLElement>(null)
+  usePullDown(page)
   return (
     <>
-      <a href={base} onClick={backToIsland} className="dive-back font-display">
+      <a href={base} onClick={backToIsland} className="dive-back yt-back font-display">
         ← back to the island
       </a>
-      <main className="yt-page">
+      <main ref={page} className="yt-page">
         <Banner />
         <ChannelCard photo={photo} />
         <NowShowing play={setPlaying} />

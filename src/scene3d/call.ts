@@ -865,6 +865,22 @@ const FOV = 28
 // How long the camera takes to close in on the laptop, in seconds.
 const ZOOM_IN = 2.8
 
+// The cursor, once it's really been moved: browsers send a pointermove as a
+// page opens under a still mouse, and that shouldn't turn anyone's head, so
+// it only counts once it's a few pixels from where it was first seen.
+function cursorMoves(onMove: (e: PointerEvent) => void) {
+  let first: { x: number; y: number } | null = null
+  let moved = false
+  return (e: PointerEvent) => {
+    if (!moved) {
+      first ??= { x: e.clientX, y: e.clientY }
+      if (Math.hypot(e.clientX - first.x, e.clientY - first.y) < 6) return
+      moved = true
+    }
+    onMove(e)
+  }
+}
+
 // Just my webcam, live, on its own canvas: the preview in the window that
 // asks you to join the call (lib/join.ts), on the main page. I sit still,
 // just breathing and blinking, and look at the cursor. Throws without WebGL.
@@ -882,7 +898,8 @@ export function webcamPreview(canvas: HTMLCanvasElement): CallScene {
   const theirs = new THREE.Vector2()
   let size = { w: 0, h: 0 }
   let pointer: { x: number; y: number } | null = null
-  const move = (e: PointerEvent) => (pointer = { x: e.clientX, y: e.clientY })
+  // Looking straight out at first, then at the cursor once it moves.
+  const move = cursorMoves((e) => (pointer = { x: e.clientX, y: e.clientY }))
   window.addEventListener('pointermove', move)
   const start = performance.now()
   let raf = 0
@@ -966,7 +983,12 @@ export function createCallScene(canvas: HTMLCanvasElement, { still, onReady }: {
   // rest of the time they look round, shrug and laugh.
   webcams.forEach(({ me }, i) => {
     me.idle = ['look', 'shrug', 'laugh']
-    if (!still) me.helloAt = JOIN[i] + POP + offsets[i]
+    if (!still) {
+      me.helloAt = JOIN[i] + POP + offsets[i]
+      // Nothing else till they've joined and said hello, so no one's
+      // glancing about as their camera comes on.
+      me.idleFrom = me.helloAt + 2.8 + 1.5
+    }
   })
 
   // Who's talking: no one till everyone's in, then Thuy, then someone new
@@ -1048,9 +1070,14 @@ export function createCallScene(canvas: HTMLCanvasElement, { still, onReady }: {
       return cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h
     })
   }
-  const move = (e: PointerEvent) => {
+  // Everyone faces the screen as they join; once the cursor really moves,
+  // they look at it.
+  const follow = cursorMoves((e) => {
     pointer.set(e.clientX, e.clientY)
     pointed = true
+  })
+  const move = (e: PointerEvent) => {
+    follow(e)
     sway.set(e.clientX / window.innerWidth - 0.5, e.clientY / window.innerHeight - 0.5)
     canvas.style.cursor = e.target === canvas && tileAt(e.clientX, e.clientY) >= 0 ? 'pointer' : ''
   }

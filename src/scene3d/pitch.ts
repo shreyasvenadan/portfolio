@@ -2,7 +2,7 @@
 // front of the goal at his home ground, in the island's cel-shaded,
 // ink-outlined style, like the program pages' scenes (scene3d/program.ts):
 //
-// - the goal behind him, the keeper in it shuffling across his line;
+// - the goal behind him, the keeper in it, set on his line;
 // - a rail round the pitch with hoardings on it, each one an honour of his
 //   (Best and Fairest, the Golden Boot, KMCC), as a real ground has ads;
 // - a covered stand behind the goal with a crowd in it, the scoreboard on
@@ -54,7 +54,7 @@ const STAND = { front: -29, x0: -21, x1: 5, rows: 5, step: 0.62, depth: 1.35 }
 
 const FONT = `'Pencil Child', 'Comic Sans MS', cursive`
 
-export type PitchStats = { juggles: number; goals: number }
+export type PitchStats = { juggles: number; goals: number; against: number }
 export type Pitch = { shoot(aim?: THREE.Vector3, into?: THREE.Vector3): void; setNight(night: boolean): void; dispose(): void }
 
 type Animate = (t: number, dt: number) => void
@@ -448,8 +448,8 @@ export function createPitch(
     }
   })
 
-  // The scoreboard, up on the stand's roof: his goals for HOME, and the
-  // keepy-uppies he's on.
+  // The scoreboard, up on the stand's roof: his goals for HOME, every miss
+  // or save a point to AWAY, and the keepy-uppies he's on.
   const sb = document.createElement('canvas')
   sb.width = 768
   sb.height = 320
@@ -457,7 +457,7 @@ export function createPitch(
   const sbTex = new THREE.CanvasTexture(sb)
   sbTex.colorSpace = THREE.SRGBColorSpace
   sbTex.anisotropy = 4
-  let shown: PitchStats = { juggles: 0, goals: 0 }
+  let shown: PitchStats = { juggles: 0, goals: 0, against: 0 }
   const drawScore = () => {
     const W = sb.width
     const H = sb.height
@@ -475,7 +475,7 @@ export function createPitch(
     sbx.fillStyle = '#f2c230'
     sbx.font = `150px ${FONT}`
     sbx.fillText(String(shown.goals), W * 0.25, 158)
-    sbx.fillText('0', W * 0.75, 158)
+    sbx.fillText(String(shown.against), W * 0.75, 158)
     sbx.fillStyle = '#fffdf6'
     sbx.fillText('–', W / 2, 150)
     sbx.font = `42px ${FONT}`
@@ -671,7 +671,7 @@ export function createPitch(
   const ball = football(BALL)
   scene.add(ball)
 
-  // --- the keeper, in green, shuffling across his line, watching the ball
+  // --- the keeper, in green, set on his line, watching the ball
   const keeper = new Character({
     look: { skin: '#e8b98f', hair: '#3b2414', hairLight: '#5a3a22', cut: 'short', shirt: 'tee', top: '#3fae4a', topDark: '#2c8a37', bottom: '#1d1d22', shoe: '#1d1d22', trim: '#f2c230' } satisfies Style,
   })
@@ -684,8 +684,9 @@ export function createPitch(
   // Which way he dives, how far, and when, for the shot that's on. With no
   // direction he jumps straight up.
   let dive: { dir: number; reach: number; at: number; up: number; lift?: number } = { dir: 0, reach: 2, at: -10, up: -10 }
-  // Where he stands, swaying across his line, at a moment.
-  const keeperX = (at: number) => GOAL.x - 0.2 + Math.sin(at * 0.9) * 0.6
+  // Where he stands, near enough still in the middle of his line, just
+  // edging a touch side to side.
+  const keeperX = (at: number) => GOAL.x - 0.2 + Math.sin(at * 0.5) * 0.12
 
   // --- teammates, off to the right, standing together for a chat
   const mates = [
@@ -786,7 +787,7 @@ export function createPitch(
   let state: State = { kind: 'juggle', foot: 0, next: 1, tapped: false }
   let flight: Flight
   let t = 0
-  const stats: PitchStats = { juggles: 0, goals: 0 }
+  const stats: PitchStats = { juggles: 0, goals: 0, against: 0 }
   const tell = () => {
     onStats?.({ ...stats })
     shown = { ...stats }
@@ -848,9 +849,13 @@ export function createPitch(
     if (dx > hw + 0.15) return 'wide'
     if (dx > hw - 0.4) return 'post'
     if (aim.y > GOAL_H - 0.35) return 'bar'
-    const near = 1 - THREE.MathUtils.clamp(Math.abs(aim.x - keeperX(t + 0.6)) / hw, 0, 1)
+    // Straight at him (within his body, ~1.2m) he gets it most of the time;
+    // that falls away fast as it heads towards the corners.
+    const off = Math.abs(aim.x - keeperX(t + 0.6))
+    if (off < 1.2) return rand() < (aim.y < 2 ? 0.85 : 0.7) ? 'save' : 'goal'
+    const near = 1 - THREE.MathUtils.clamp((off - 1.2) / 1.6, 0, 1)
     const low = aim.y < 1.6 ? 1 : 0.55
-    return rand() < 0.15 + 0.5 * near * low ? 'save' : 'goal'
+    return rand() < 0.12 + 0.55 * near * low ? 'save' : 'goal'
   }
 
   // When the net bulges, and when the frame of the goal rattles.
@@ -865,6 +870,7 @@ export function createPitch(
     me.react('cheer', 2.4)
   }
   const missed = (how: 'shrug' | 'duck') => {
+    stats.against++
     stats.juggles = 0
     tell()
     crowd = { at: t, kind: 'groan' }
@@ -1071,7 +1077,7 @@ export function createPitch(
   const keeperLocal = new THREE.Vector3()
   function moveKeeper() {
     const k = keeper.root
-    // Shuffling across his line, edging towards the ball.
+    // Set in the middle of his line, barely edging.
     let x = keeperX(t)
     let y = 0
     let roll = 0

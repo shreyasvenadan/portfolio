@@ -1810,8 +1810,9 @@ function tram(night: boolean) {
   let x = -total / 2
   sections.forEach((len, i) => {
     const mid = x + len / 2
-    const skirt = inked(new THREE.BoxGeometry(len, 0.35, WIDTH - 0.1), grey, 1.5)
-    skirt.position.set(mid, 0.35, 0)
+    // Down to the rails' tops (0.045) so the tram sits on its track.
+    const skirt = inked(new THREE.BoxGeometry(len, 0.48, WIDTH - 0.1), grey, 1.5)
+    skirt.position.set(mid, 0.285, 0)
     group.add(skirt)
     const band = inked(new THREE.BoxGeometry(len, 0.75, WIDTH), green, 2)
     band.position.set(mid, 0.9, 0)
@@ -1834,17 +1835,19 @@ function tram(night: boolean) {
     if (i === 1) {
       // The pantograph: a diamond of arms up to a bar on the wire.
       const arm = toon('#2b2f36')
+      // From the roof (3.4) up to the wire (WIRE_Y = 5.4): each arm rises
+      // 1.1 * cos(0.5) = 0.97, and the bar's top meets the wire.
       for (const [lean, y] of [
-        [0.5, 3.75],
-        [-0.5, 4.45],
+        [0.5, 3.89],
+        [-0.5, 4.86],
       ]) {
-        const a = inked(new THREE.BoxGeometry(0.05, 0.9, 0.05), arm, 1)
+        const a = inked(new THREE.BoxGeometry(0.05, 1.1, 0.05), arm, 1)
         a.position.set(mid, y, 0)
         a.rotation.z = lean
         group.add(a)
       }
       const bar = inked(new THREE.BoxGeometry(0.1, 0.06, 1.2), arm, 1)
-      bar.position.set(mid, 4.85, 0)
+      bar.position.set(mid, 5.37, 0)
       group.add(bar)
     }
     x += len

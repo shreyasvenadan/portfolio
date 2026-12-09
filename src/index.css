@@ -1441,6 +1441,11 @@ html[data-flash] body::after {
 body:has(.yt-page) {
   background: #0c0b0d;
 }
+/* No browser bounce here: the page does its own, to show the banner's
+   reflection above it (usePullDown in YouTube.tsx). */
+html:has(.yt-page) {
+  overscroll-behavior-y: none;
+}
 .yt-page {
   --yt-red: #e5333b;
   --yt-paper: #efe6d8;
@@ -1464,6 +1469,32 @@ body:has(.yt-page) {
   max-height: 92svh;
   overflow: hidden;
   background: #111;
+}
+/* The banner reflected above itself (Banner), shown as the page is pulled
+   down past its top (usePullDown). */
+.yt-hero-wrap {
+  position: relative;
+}
+.yt-mirror {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* Tucked a couple of pixels under the banner (which is drawn over it),
+     so no hairline of the dark page shows between them. */
+  bottom: calc(100% - 2px);
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.yt-mirror img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Upside down, its top edge meeting the banner's, so the picture just
+     carries on. */
+  transform: scaleY(-1);
 }
 /* Moved by Banner as the page scrolls; the image inside keeps its own
    focus animation. */
@@ -1495,6 +1526,16 @@ body:has(.yt-page) {
   .yt-page {
     padding-top: 3.75rem;
   }
+}
+
+/* The way back, in the gold of the name painted on the banner. */
+.yt-back {
+  --yt-gold: #e09b23;
+  color: var(--yt-gold);
+  text-shadow: none;
+}
+.yt-back:focus-visible {
+  outline-color: var(--yt-gold);
 }
 
 /* The channel card, overlapping the bottom of the banner. */

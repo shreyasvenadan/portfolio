@@ -314,6 +314,9 @@ export class Character {
   idle: Action[] = ACTIONS
   // A wave hello, once, starting at this time (as given to update()).
   helloAt = -100
+  // When his idle actions start, in his time (they come every ACTION_GAP
+  // seconds from then).
+  idleFrom = 1.5
   // Strolling rather than running: the same stride, but arms looser and a
   // smile rather than an open mouth.
   walking = false
@@ -559,7 +562,7 @@ export class Character {
     const busy = Math.max(w, run, this.focus)
 
     // --- Idle actions, one every few seconds, plus click-to-jump.
-    const since = t - 1.5
+    const since = t - this.idleFrom
     const slot = Math.floor(since / ACTION_GAP)
     const idle = this.idle
     let action = idle[((slot % idle.length) + idle.length) % idle.length]
