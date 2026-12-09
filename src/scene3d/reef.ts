@@ -644,6 +644,10 @@ export function bottle() {
   return root
 }
 
+// The treasure chest, shut and padlocked until every discovery on the island
+// has been found (src/lib/treasure.ts). userData: lid (a group hinged at the
+// back: rotation.x 0 is shut, about -1.9 thrown open), lock (the padlock, to
+// knock off) and gold (the heap inside, hidden while it's shut).
 export function chest() {
   const root = new THREE.Group()
   const inner = new THREE.Group()
@@ -655,8 +659,6 @@ export function chest() {
         cached('chest', () =>
           solid([
             { g: new THREE.BoxGeometry(120, 56, 70), c: '#7a4a24', at: [0, -28, 0] },
-            // The lid, hinged at the back and thrown open.
-            { g: new THREE.CylinderGeometry(35, 35, 120, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0, 35), c: '#8f5a2c', at: [0, -56, -35], rot: [-1.9, 0, 0] },
             { g: new THREE.BoxGeometry(20, 22, 6), c: '#e9b949', at: [0, -40, 36] },
             { g: new THREE.BoxGeometry(124, 8, 74), c: '#5b3519', at: [0, -10, 0] },
           ]),
@@ -666,6 +668,41 @@ export function chest() {
       ),
     ),
   )
+  const lid = new THREE.Group()
+  lid.position.set(0, 56, -35)
+  lid.add(
+    quiet(
+      inked(
+        cached('chest:lid', () =>
+          solid([
+            { g: new THREE.CylinderGeometry(35, 35, 120, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(0, 0, 35), c: '#8f5a2c' },
+            // Gold bands over the top.
+            { g: new THREE.CylinderGeometry(36.5, 36.5, 9, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(-40, 0, 35), c: '#e9b949' },
+            { g: new THREE.CylinderGeometry(36.5, 36.5, 9, 14, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).translate(40, 0, 35), c: '#e9b949' },
+          ]),
+        ),
+        paint,
+        2,
+      ),
+    ),
+  )
+  inner.add(lid)
+  // The padlock hangs off the hasp at the front.
+  const lock = quiet(
+    inked(
+      cached('chest:lock', () =>
+        solid([
+          { g: new THREE.BoxGeometry(24, 22, 9), c: '#9aa3ad' },
+          { g: new THREE.TorusGeometry(8, 2.6, 6, 12, Math.PI), c: '#c9d0d6', at: [0, -11, 0] },
+          { g: new THREE.CylinderGeometry(2.6, 1.4, 4, 8).rotateX(Math.PI / 2), c: '#2b2f35', at: [0, 2, 4.6] },
+        ]),
+      ),
+      paint,
+      2,
+    ),
+  )
+  lock.position.set(0, 38, 44)
+  inner.add(lock)
   const gold = new THREE.Mesh(
     cached('chest:gold', () =>
       solid(
@@ -674,7 +711,9 @@ export function chest() {
     ),
     glowing,
   )
+  gold.visible = false
   inner.add(gold)
+  root.userData = { lid, lock, gold }
   return root
 }
 

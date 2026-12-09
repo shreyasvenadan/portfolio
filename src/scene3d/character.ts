@@ -27,23 +27,149 @@ const KIT_RED = '#d8343a'
 const KIT_BLUE = '#2a4fa8'
 const KIT_WHITE = '#f6f2ea'
 
-// The shirt's colours, wrapped round it (a lathe, so u runs round it,
-// starting and ending at the front).
-function stripes() {
+// The shirt's colours and prints, wrapped round it (a lathe, so u runs
+// round it, starting and ending at the front, and v up it, an equal share
+// for each step of the profile). The club crest on his left chest, the
+// kit-maker's mark on his right, and the sponsor, SEALENS, across the middle;
+// on the back, if given, a name over a number.
+export type ShirtBack = { name: string; number: number }
+function shirtTexture(profile: THREE.Vector2[], back?: ShirtBack) {
+  const W = 1024
+  const H = 1024
   const canvas = document.createElement('canvas')
-  canvas.width = 128
-  canvas.height = 4
+  canvas.width = W
+  canvas.height = H
   const ctx = canvas.getContext('2d')!
-  for (let i = 0; i < canvas.width; i++) {
-    const u = (i + 0.5) / canvas.width
+  for (let i = 0; i < W; i++) {
+    const u = (i + 0.5) / W
     // How far round from the front, as a share of the way round.
     const d = Math.min(u, 1 - u)
     ctx.fillStyle = d < 0.035 ? KIT_BLUE : d < 0.075 ? KIT_WHITE : KIT_RED
-    ctx.fillRect(i, 0, 1, 4)
+    ctx.fillRect(i, 0, 1, H)
+  }
+  // Where a point on the front of the shirt (x across, y up) lands on the
+  // canvas, and how big a unit of shirt is there, in pixels.
+  const n = profile.length - 1
+  // (`behind`: on the back, x still as seen from the front, so his left is +x
+  // either way.)
+  const at = (x: number, y: number, behind = false) => {
+    const j = Math.max(1, profile.findIndex((p) => p.y >= y))
+    const [a, b] = [profile[j - 1], profile[j]]
+    const f = (y - a.y) / (b.y - a.y)
+    const r = THREE.MathUtils.lerp(a.x, b.x, f)
+    const v = (j - 1 + f) / n
+    const ang = Math.asin(clamp(x / r, -1, 1))
+    const u = (behind ? Math.PI - ang : ang) / (Math.PI * 2)
+    return { px: ((u + 1) % 1) * W, py: (1 - v) * H, scale: W / (Math.PI * 2 * r) }
+  }
+  // Draw something centred at a spot on the shirt, also either side of the
+  // seam at the front, so whatever crosses it is drawn whole.
+  const print = (x: number, y: number, draw: (unit: number) => void, behind = false) => {
+    const { px, py, scale } = at(x, y, behind)
+    for (const off of [-W, 0, W]) {
+      ctx.save()
+      ctx.translate(px + off, py)
+      draw(scale)
+      ctx.restore()
+    }
+  }
+  // The crest: a shield, blue with a white rim, a red-and-white stripe down
+  // it and a ball in the middle.
+  print(0.3, 2.12, (k) => {
+    const w = 0.18 * k
+    const h = 0.22 * k
+    const shield = () => {
+      ctx.beginPath()
+      ctx.moveTo(-w / 2, -h / 2)
+      ctx.lineTo(w / 2, -h / 2)
+      ctx.lineTo(w / 2, h * 0.05)
+      ctx.quadraticCurveTo(w / 2, h * 0.35, 0, h / 2)
+      ctx.quadraticCurveTo(-w / 2, h * 0.35, -w / 2, h * 0.05)
+      ctx.closePath()
+    }
+    shield()
+    ctx.fillStyle = KIT_WHITE
+    ctx.fill()
+    ctx.save()
+    ctx.translate(0, h * 0.02)
+    ctx.scale(0.8, 0.82)
+    shield()
+    ctx.restore()
+    ctx.fillStyle = KIT_BLUE
+    ctx.fill()
+    ctx.fillStyle = KIT_RED
+    ctx.fillRect(-w * 0.12, -h * 0.38, w * 0.24, h * 0.72)
+    ctx.beginPath()
+    ctx.arc(0, -h * 0.02, w * 0.17, 0, Math.PI * 2)
+    ctx.fillStyle = KIT_WHITE
+    ctx.fill()
+    ctx.lineWidth = w * 0.04
+    ctx.strokeStyle = '#1d1d22'
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.arc(0, -h * 0.02, w * 0.06, 0, Math.PI * 2)
+    ctx.fillStyle = '#1d1d22'
+    ctx.fill()
+  })
+  // The kit-maker's mark: two white chevrons.
+  print(-0.3, 2.12, (k) => {
+    const s = 0.13 * k
+    ctx.strokeStyle = KIT_WHITE
+    ctx.lineWidth = s * 0.22
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    for (const dy of [-0.22, 0.22]) {
+      ctx.beginPath()
+      ctx.moveTo(-s * 0.45, s * (dy - 0.2))
+      ctx.lineTo(0, s * (dy + 0.2))
+      ctx.lineTo(s * 0.45, s * (dy - 0.2))
+      ctx.stroke()
+    }
+  })
+  // The sponsor, across the chest: white, edged in navy so it reads over
+  // the stripe too, with a little wave over it.
+  print(0, 1.78, (k) => {
+    const size = 0.15 * k
+    ctx.font = `900 ${size}px 'Arial Black', 'Helvetica Neue', Arial, sans-serif`
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.lineJoin = 'round'
+    ctx.lineWidth = size * 0.16
+    ctx.strokeStyle = '#1b2a5c'
+    ctx.fillStyle = KIT_WHITE
+    ctx.strokeText('SEALENS', 0, 0)
+    ctx.fillText('SEALENS', 0, 0)
+    const ww = size * 1.1
+    const wy = -size * 0.75
+    ctx.beginPath()
+    ctx.moveTo(-ww, wy)
+    ctx.bezierCurveTo(-ww / 2, wy - size * 0.25, -ww / 2, wy + size * 0.25, 0, wy)
+    ctx.bezierCurveTo(ww / 2, wy - size * 0.25, ww / 2, wy + size * 0.25, ww, wy)
+    ctx.lineWidth = size * 0.2
+    ctx.stroke()
+    ctx.lineWidth = size * 0.09
+    ctx.strokeStyle = KIT_WHITE
+    ctx.stroke()
+  })
+  // The back: the name across the shoulders, the number big below it,
+  // white edged in navy.
+  if (back) {
+    const letter = (text: string, size: number, edge: number) => {
+      ctx.font = `900 ${size}px 'Arial Black', 'Helvetica Neue', Arial, sans-serif`
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = size * edge
+      ctx.strokeStyle = '#1b2a5c'
+      ctx.fillStyle = KIT_WHITE
+      ctx.strokeText(text, 0, 0)
+      ctx.fillText(text, 0, 0)
+    }
+    print(0, 2.2, (k) => letter(back.name.toUpperCase(), 0.13 * k, 0.16), true)
+    print(0, 1.82, (k) => letter(String(back.number), 0.42 * k, 0.07), true)
   }
   const texture = new THREE.CanvasTexture(canvas)
-  texture.magFilter = THREE.NearestFilter
-  texture.minFilter = THREE.NearestFilter
+  texture.anisotropy = 4
   texture.colorSpace = THREE.SRGBColorSpace
   return texture
 }
@@ -325,7 +451,7 @@ export class Character {
 
   // `kit`: in his football kit instead of the shirt and jeans. `look`:
   // someone else, built the same way (see Look).
-  constructor({ kit = false, look = {} }: { kit?: boolean; look?: Look } = {}) {
+  constructor({ kit = false, look = {}, back }: { kit?: boolean; look?: Look; back?: ShirtBack } = {}) {
     this.root.add(this.body)
     const skin = toon(look.skin ?? SKIN)
     const TOP = look.top ?? TOP_COLOUR
@@ -375,7 +501,7 @@ export class Character {
     const shirtProfile = [
       [0, 1.45], [0.35, 1.45], [0.36, 1.55], [0.43, 1.9], [0.47, 2.3], [0.43, 2.41], [0.3, 2.48], [0, 2.5],
     ].map(([r, y]) => new THREE.Vector2(r, y))
-    const shirt = inked(new THREE.LatheGeometry(shirtProfile, 32), kit ? toon('#ffffff', { map: stripes() }) : toon(TOP), 2.5)
+    const shirt = inked(new THREE.LatheGeometry(shirtProfile, 32), kit ? toon('#ffffff', { map: shirtTexture(shirtProfile, back) }) : toon(TOP), 2.5)
     shirt.scale.z = 0.68
     this.torso.add(shirt)
     if (kit) {

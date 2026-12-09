@@ -476,3 +476,60 @@ export function shutter() {
   whirr.start(t)
   whirr.stop(t + 0.15)
 }
+
+// A padlock rattled against its hasp: three quick metallic clinks, each a
+// couple of inharmonic partials that ring briefly.
+export function clank() {
+  const a = audio()
+  const t = a.currentTime
+  ;[0, 0.11, 0.2].forEach((delay, i) => {
+    const at = t + delay
+    const out = a.createGain()
+    out.gain.setValueAtTime(0.16 - i * 0.03, at)
+    out.gain.exponentialRampToValueAtTime(0.001, at + 0.22)
+    out.connect(a.destination)
+    for (const freq of [1870, 2930, 4410]) {
+      const osc = a.createOscillator()
+      osc.type = 'triangle'
+      osc.frequency.value = freq * (1 + (Math.random() - 0.5) * 0.04)
+      osc.connect(out)
+      osc.start(at)
+      osc.stop(at + 0.24)
+    }
+  })
+}
+
+// The chest bursting open: a deep boom, a rising run of bells into a bright
+// major chord, and a long glittering shimmer of high twinkles.
+export function fanfare() {
+  const a = audio()
+  const t = a.currentTime
+  const boom = a.createOscillator()
+  const boomGain = a.createGain()
+  boom.frequency.setValueAtTime(110, t)
+  boom.frequency.exponentialRampToValueAtTime(38, t + 0.6)
+  boomGain.gain.setValueAtTime(0.5, t)
+  boomGain.gain.exponentialRampToValueAtTime(0.001, t + 0.8)
+  boom.connect(boomGain).connect(a.destination)
+  boom.start(t)
+  boom.stop(t + 0.85)
+  const bell = (freq: number, at: number, gain: number, length: number) => {
+    const osc = a.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = freq
+    const env = a.createGain()
+    env.gain.setValueAtTime(0, at)
+    env.gain.linearRampToValueAtTime(gain, at + 0.012)
+    env.gain.exponentialRampToValueAtTime(0.001, at + length)
+    osc.connect(env).connect(a.destination)
+    osc.start(at)
+    osc.stop(at + length + 0.05)
+  }
+  // C major, up two octaves, landing on a held chord.
+  const run = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093]
+  run.forEach((freq, i) => bell(freq, t + 0.15 + i * 0.07, 0.09, 0.9))
+  const land = t + 0.15 + run.length * 0.07 + 0.05
+  for (const freq of [523.25, 659.25, 783.99, 1046.5]) bell(freq, land, 0.07, 2.6)
+  // Coins and glitter: high random twinkles spread over a few seconds.
+  for (let i = 0; i < 40; i++) bell(2400 + Math.random() * 3200, land + Math.random() * 3, 0.025, 0.35)
+}

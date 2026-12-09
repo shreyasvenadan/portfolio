@@ -10,11 +10,13 @@
 // page text (drawn on a second canvas) and some behind it.
 //
 // Clicks: a fish near the hook gets hooked (and let go on the next click), a
-// diver says "ouch", a jellyfish stings, the wreck sounds its horn, and the
-// bottle breaks open to a note.
+// diver says "ouch", a jellyfish stings, the wreck sounds its horn, the
+// bottle breaks open to a note, and the treasure chest rattles its padlock
+// until every discovery is found, then bursts open (src/lib/treasure.ts).
 import * as THREE from 'three'
 import { openBottle } from '../lib/bottle'
 import { ouch, shipHorn, thud } from '../lib/sound'
+import { clickChest } from '../lib/treasure'
 import { depthPx } from '../lib/world'
 import { zap } from '../lib/zap'
 import * as C from './creatures'
@@ -272,6 +274,9 @@ export function createOcean(scene: THREE.Scene, fx: Fx, still: boolean): Ocean {
   }
   const chestLight = lamp('#ffc861', 22)
   group.add(chest, chestLight)
+  const { lid, lock, gold } = chest.userData as { lid: THREE.Group; lock: THREE.Mesh; gold: THREE.Mesh }
+  // When it was last rattled and thrown open, and how bright it's flaring.
+  const chestState = { rattled: -10, opened: -1, flare: 0 }
 
   // --- bubbles and marine snow ----------------------------------------------------------
   const ring = R.speckTexture(true)
@@ -422,6 +427,19 @@ export function createOcean(scene: THREE.Scene, fx: Fx, still: boolean): Ocean {
     chestLight.position.copy(chest.position).add(new THREE.Vector3(0, cw * 0.7, cw * 0.4))
     chest.scale.setScalar(cw)
     chest.rotation.y = -0.35
+    // Shaken against its padlock, the lock swinging.
+    const shake = t - chestState.rattled
+    const rattling = shake < 0.6 && !still ? Math.sin(shake * 55) * 0.06 * (1 - shake / 0.6) : 0
+    chest.rotation.z = rattling
+    lock.rotation.z = rattling * 5
+    // The lid thrown open, overshooting a little and settling.
+    if (chestState.opened >= 0) {
+      const u = still ? 1 : Math.min(1, (t - chestState.opened) / 0.7)
+      const e = 1 - (1 - u) ** 3 * Math.cos(u * 9)
+      lid.rotation.x = -1.9 * e
+    }
+    chestState.flare *= 0.985
+    chestLight.intensity = chestLight.userData.intensity * (1 + chestState.flare * 5)
     // The wreck keeps where it got to, by the page.
     sinking.width = cssWidth(34, 420) * vw.unit(-2)
     wreck.scale.setScalar(sinking.width)
@@ -778,6 +796,7 @@ export function createOcean(scene: THREE.Scene, fx: Fx, still: boolean): Ocean {
   }
   const overJelly = (x: number, y: number) => jellies.find((j) => inBox(j.jelly.root, x, y, 4))
   const overBottle = (x: number, y: number) => bottle.visible && inBox(bottle, x, y, 6)
+  const overChest = (x: number, y: number) => inBox(chest, x, y, 6)
   const overWreck = (x: number, y: number) => {
     if (!view || !group.visible) return false
     ray.setFromCamera(new THREE.Vector2((x / view.w) * 2 - 1, -(y / view.h) * 2 + 1), view.camera)
@@ -811,6 +830,11 @@ export function createOcean(scene: THREE.Scene, fx: Fx, still: boolean): Ocean {
     }
     if (overBottle(x, y)) {
       breakBottle()
+      return true
+    }
+    if (overChest(x, y)) {
+      const top = toScreen(chest.localToWorld(new THREE.Vector3(0, 0.45, 0)))
+      clickChest(top.x, top.y, { rattle: () => (chestState.rattled = t), open: openChest })
       return true
     }
     const jelly = overJelly(x, y)
@@ -874,9 +898,44 @@ export function createOcean(scene: THREE.Scene, fx: Fx, still: boolean): Ocean {
     )
   }
 
+  // The padlock flies off, the lid bursts open on the gold, and the chest
+  // flares, throwing out a fountain of sparkles and bubbles.
+  function openChest(quick: boolean) {
+    gold.visible = true
+    chestState.opened = t
+    if (!lock.visible) return
+    lock.visible = false
+    if (quick) return
+    chestState.flare = 1
+    const w = chest.scale.x
+    const flying = lock.clone()
+    flying.visible = true
+    flying.position.copy(lock.getWorldPosition(new THREE.Vector3()))
+    flying.quaternion.copy(lock.getWorldQuaternion(new THREE.Quaternion()))
+    flying.scale.setScalar(w / 160)
+    const lv = new THREE.Vector3(w * 0.025, w * 0.05, w * 0.02)
+    fx.add(flying, (m, age) => {
+      lv.y -= w * 0.0022
+      m.position.add(lv)
+      m.rotation.z -= 0.3
+      m.rotation.x += 0.12
+      return age < 80
+    })
+    const camera = view!.camera
+    fx.add(new THREE.Object3D(), (_, age) => {
+      const top = chest.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 0.6, 0.45, 0))
+      for (let i = 0; i < (age < 20 ? 6 : 2); i++) {
+        const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.6
+        fx.sparkle(top, new THREE.Vector3(Math.cos(a), -Math.sin(a) * 1.6, (Math.random() - 0.5) * 0.4).normalize().multiplyScalar(0.06 + Math.random() * 0.08), camera, w * 0.18)
+      }
+      if (age % 3 === 0) fx.rise(top, w * 0.05 * (0.5 + Math.random()))
+      return age < 150
+    })
+  }
+
   function over(x: number, y: number) {
     if (!view || !group.visible) return false
-    return (!caught && !still && !!nearest(x, y)) || !!diverAt(x, y) || !!overJelly(x, y) || overWreck(x, y) || overBottle(x, y)
+    return (!caught && !still && !!nearest(x, y)) || !!diverAt(x, y) || !!overJelly(x, y) || overWreck(x, y) || overBottle(x, y) || overChest(x, y)
   }
 
   return {

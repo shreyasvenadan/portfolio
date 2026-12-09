@@ -589,12 +589,12 @@ function keyboard() {
 
 // A speaker grille: rows of tiny holes, either side of the keyboard.
 function grille() {
-  return canvasTexture(64, 208, (ctx) => {
+  return canvasTexture(74, 208, (ctx) => {
     ctx.fillStyle = SPACE_GREY
-    ctx.fillRect(0, 0, 64, 208)
+    ctx.fillRect(0, 0, 74, 208)
     ctx.fillStyle = '#26272b'
     for (let y = 3; y < 206; y += 5)
-      for (let x = 3 + ((y / 5) % 2) * 2.5; x < 62; x += 5) {
+      for (let x = 3 + ((y / 5) % 2) * 2.5; x < 72; x += 5) {
         ctx.beginPath()
         ctx.arc(x, y, 1.2, 0, Math.PI * 2)
         ctx.fill()
@@ -718,9 +718,11 @@ function desk(scene: THREE.Scene, screenTexture: THREE.Texture) {
   laptop.add(keys)
   const holes = grille()
   for (const side of [-1, 1]) {
-    const speaker = plain(new THREE.PlaneGeometry(0.3, 0.98), toon('#ffffff', { map: holes }))
+    // Fills the strip from the keyboard's edge (x = 1.25) out to where the
+    // base's rounded edge starts (x = 1.60), as on the real thing.
+    const speaker = plain(new THREE.PlaneGeometry(0.35, 2.5 / 2.56), toon('#ffffff', { map: holes }))
     speaker.rotation.x = -Math.PI / 2
-    speaker.position.set(side * 1.44, 0.121, -0.42)
+    speaker.position.set(side * 1.425, 0.121, -0.42)
     laptop.add(speaker)
   }
   const pad = plain(roundedPlane(1.6, 0.85, 0.06), toon('#6f7279'))

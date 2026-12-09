@@ -141,6 +141,12 @@ export function createPitch(
   scene.add(sun)
   const sunDay = new THREE.Vector3(-8, 9, -10)
   const sunNight = new THREE.Vector3(2, 16, 6)
+  // By night, a soft light from our side too (the floodlights behind the
+  // camera): the floodlights above leave faces in shade, so his face would
+  // go as dark as his brows and hair. No shadows from it.
+  const fill = new THREE.DirectionalLight('#fff3dc', 0)
+  fill.position.set(1, 5, 20)
+  scene.add(fill)
 
   // --- the pitch: mown stripes, white lines
   const stripes = document.createElement('canvas')
@@ -665,7 +671,7 @@ export function createPitch(
   }
 
   // --- him, and the ball
-  const me = new Character({ kit: true })
+  const me = new Character({ kit: true, back: { name: 'Venadan', number: 10 } })
   scene.add(me.root)
   me.focus = 1
   const ball = football(BALL)
@@ -707,6 +713,9 @@ export function createPitch(
   // --- framing: him on the left (or at the top), the text beside (or below)
   let size = { w: 0, h: 0 }
   let wide = true
+  // How far back the camera sits (wide windows): further on tall ones, so
+  // the far post still fits.
+  let camBack = 17
   function resize() {
     const w = canvas.clientWidth
     const h = canvas.clientHeight
@@ -717,8 +726,16 @@ export function createPitch(
     wide = w >= 768
     // He's drawn as if in the middle of a bigger frame, of which we see the
     // part that puts him `fx` across and `fy` down the window.
-    const fx = wide ? 0.21 : 0.5
+    // Wide, he's pushed right enough that the whole goal fits to his left,
+    // its far post clear of the window's edge (the goal's left post is
+    // about 0.37 of the window's height to his left, from 17 back, and
+    // nearer to him the further back the camera is).
     const fy = wide ? 0.56 : 0.3
+    const margin = 0.05 * w
+    const fx = wide ? THREE.MathUtils.clamp((0.37 * h + margin) / w, 0.21, 0.32) : 0.5
+    const POST = Math.abs(GOAL.x - GOAL_W / 2)
+    const perUnit = (h * (1 - fy)) / Math.tan(THREE.MathUtils.degToRad(15))
+    camBack = wide ? THREE.MathUtils.clamp((POST * perUnit) / (fx * w - margin) + GOAL.z, 17, 24) : 29
     const fullW = 2 * w * (1 - fx)
     const fullH = 2 * h * (1 - fy)
     camera.aspect = fullW / fullH
@@ -735,7 +752,7 @@ export function createPitch(
   window.addEventListener('pointermove', onPointer)
   const lookAt = new THREE.Vector3(0, 1.6, 0)
   const placeCamera = (t: number) => {
-    camera.position.set(0, wide ? 3.4 : 4.6, wide ? 17 : 29)
+    camera.position.set(0, wide ? 3.4 : 4.6, camBack)
     camera.position.x += Math.sin(t * 0.12) * 0.35 + eased.x * 1.2
     camera.position.y += Math.sin(t * 0.09) * 0.1 - eased.y * 0.4
     camera.lookAt(lookAt)
@@ -767,6 +784,7 @@ export function createPitch(
     const on = THREE.MathUtils.clamp((s - 0.4) / 0.6, 0, 1)
     lampMat.color.copy(mix('#c9ccd4', '#fff8d8', on))
     beamMat.opacity = on * 0.14
+    fill.intensity = on * 0.9
     beams.forEach((b) => (b.visible = on > 0))
     glass.color.copy(mix('#3a4a5c', '#ffd98a', on))
   }

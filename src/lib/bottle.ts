@@ -20,7 +20,7 @@ export function openBottle(smash: (still: boolean) => void, restore: () => void)
   smash(still)
   window.setTimeout(
     () =>
-      showNote(() => {
+      showNote(bottleNote, () => {
         restore()
         reading = false
       }),
@@ -108,22 +108,35 @@ function shatter(r: DOMRect) {
   window.setTimeout(() => layer.remove(), 1600)
 }
 
-function showNote(closed: () => void) {
+// A note on parchment in a dialog, unrolling; the treasure chest's note
+// (src/lib/treasure.ts) uses it too, with `className` for its own look.
+export type Note = typeof bottleNote
+export function showNote(note: Note, closed: () => void, className = '') {
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = '') => {
     const node = document.createElement(tag)
     node.className = className
     node.textContent = text
     return node
   }
-  const dialog = el('dialog', 'note')
+  const dialog = el('dialog', `note ${className}`.trim())
   dialog.setAttribute('aria-labelledby', 'note-title')
   const paper = el('div', 'note-paper')
   const close = el('button', 'note-close', '×')
   close.setAttribute('aria-label', 'Close the note')
-  const title = el('h2', 'note-title font-display', bottleNote.title)
+  const title = el('h2', 'note-title font-display', note.title)
   title.id = 'note-title'
-  const toss = el('button', 'note-toss font-display', 'toss it back')
-  paper.append(close, title, ...bottleNote.body.map((text) => el('p', 'note-line', text)), el('p', 'note-signoff font-display', bottleNote.signoff), toss)
+  const toss = el('button', 'note-toss font-display', note.button)
+  const lines = note.body.map((line) => {
+    if (typeof line === 'string') return el('p', 'note-line', line)
+    const p = el('p', 'note-line', line.text)
+    const a = el('a', 'note-link', line.link.label)
+    a.href = line.link.href
+    a.target = '_blank'
+    a.rel = 'noopener noreferrer'
+    p.append(a)
+    return p
+  })
+  paper.append(close, title, ...lines, el('p', 'note-signoff font-display', note.signoff), toss)
   dialog.append(paper)
 
   close.addEventListener('click', () => dialog.close())

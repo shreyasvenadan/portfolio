@@ -603,6 +603,15 @@ dialog.note::backdrop {
 .note-line + .note-line {
   margin-top: 0.75rem;
 }
+.note-link {
+  color: #5a1f2e;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note-link:hover {
+  text-decoration-thickness: 2px;
+}
 .note-signoff {
   margin-top: 1.25rem;
   color: #5a1f2e;
@@ -735,6 +744,119 @@ dialog.note::backdrop {
   .discovery-toast {
     animation: none;
   }
+}
+
+/* --- The treasure chest (src/lib/treasure.ts) ---------------------------- */
+.chest-tag {
+  position: absolute;
+  z-index: 30;
+  width: max-content;
+  max-width: 18rem;
+  padding: 0.5rem 0.9rem 0.6rem;
+  border: 3px solid #120d0a;
+  border-radius: 14px;
+  background: #fffdf6;
+  color: #141911;
+  text-align: center;
+  box-shadow: 4px 5px 0 rgb(18 13 10 / 0.18);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 100%;
+  animation: chest-tag-in 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  transition: opacity 0.3s ease;
+}
+.chest-tag-out {
+  opacity: 0;
+}
+.chest-tag-head {
+  font-size: 1.15rem;
+}
+.chest-tag-sub {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  color: #5c5a52;
+}
+@keyframes chest-tag-in {
+  from { scale: 0.6; opacity: 0; }
+}
+
+.treasure {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+  perspective: 800px;
+}
+.treasure > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  will-change: transform, opacity;
+}
+.treasure-flash {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: screen;
+}
+.treasure-rays {
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgb(255 222 140 / 0.42) 0deg 5deg, rgb(255 222 140 / 0) 5deg 15deg);
+  mask-image: radial-gradient(circle, #000 0, rgb(0 0 0 / 0.6) 20%, transparent 55%);
+  mix-blend-mode: screen;
+}
+.treasure-beam {
+  width: 180px;
+  transform-origin: 50% 100%;
+  background: linear-gradient(to right, transparent, rgb(255 236 170 / 0.55) 30%, rgb(255 252 235 / 0.95) 50%, rgb(255 236 170 / 0.55) 70%, transparent);
+  mask-image: linear-gradient(to top, #000 40%, transparent);
+  filter: blur(4px);
+  mix-blend-mode: screen;
+}
+.treasure-ring {
+  border: 6px solid;
+  border-radius: 50%;
+}
+.treasure-coin {
+  border: 2px solid #8a5a10;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff8d6, var(--c) 45%, #d9971c);
+  box-shadow: inset 0 0 0 3px rgb(255 240 190 / 0.6), 0 0 10px rgb(255 200 80 / 0.6);
+}
+.treasure-gem {
+  border: 2px solid #120d0a;
+  border-radius: 3px;
+  background: linear-gradient(135deg, #fff 0, var(--c) 40%, color-mix(in srgb, var(--c) 60%, #000));
+  box-shadow: 0 0 12px var(--c);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.treasure-glint {
+  background: #fff8dc;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+  filter: drop-shadow(0 0 6px #ffd166);
+}
+
+/* The chest's note: the bottle's parchment, gilded. */
+dialog.treasure-note::backdrop {
+  background: radial-gradient(circle, rgb(60 40 5 / 0.45), rgb(4 10 22 / 0.7));
+}
+.treasure-note .note-paper {
+  background: linear-gradient(#fbf1d6, #f3dfa6);
+  box-shadow: 0 0 0 6px #e9b949, 0 0 50px rgb(255 200 80 / 0.7), 0 24px 60px rgb(0 0 0 / 0.5);
+}
+.treasure-note .note-paper::before,
+.treasure-note .note-paper::after {
+  background: #e9b949;
+}
+.treasure-note .note-title {
+  color: #8a4b0a;
+  text-shadow: 0 2px 0 #ffe08a;
+}
+.treasure-note .note-toss {
+  background: linear-gradient(#ffd166, #e09a1c);
+  color: #3a2205;
+  border: 3px solid #120d0a;
 }
 
 /* --- The SeaLens page (SeaLens.tsx) -------------------------------------

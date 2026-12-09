@@ -305,12 +305,29 @@ export const experience: Experience[] = [
 ]
 
 // The note inside the message in a bottle on the sea floor (click the bottle
-// to break it open). Placeholder for now: write whatever you like here.
+// to break it open). A body line can be plain text, or text followed by a link.
 export const bottleNote = {
   title: 'you found it!',
   body: [
-    'You swam all the way down to the sea floor and cracked open my message in a bottle. Thanks for exploring.',
-    "This note is still being written, so check back soon to see what washes up.",
+    "Most people never make it this far down. If you did, you're probably the kind of curious I like working with.",
+    "I always wanted a personal website, but I didn't want mine to look like every other portfolio. So I gathered some inspiration and got to work on something that brings my creative side and my projects together in one place.",
+    {
+      text: 'If anything up there made you smile, let me know on Instagram: ',
+      link: { label: '@shreyasvenadan', href: 'https://www.instagram.com/shreyasvenadan/' },
+    },
+  ] as (string | { text: string; link: { label: string; href: string } })[],
+  signoff: '— shreyas',
+  button: 'toss it back',
+}
+
+// The note in the treasure chest on the sea floor, which only opens once
+// every discovery on the island has been found (src/lib/treasure.ts).
+export const treasureNote: typeof bottleNote = {
+  title: 'you found everything!',
+  body: [
+    "Every last secret on the island, found. That makes you one of the most curious people to ever visit this site, and honestly, I'm impressed.",
+    'The treasure is yours. Enjoy the gold!',
   ],
   signoff: '— shreyas',
+  button: 'keep the gold',
 }
